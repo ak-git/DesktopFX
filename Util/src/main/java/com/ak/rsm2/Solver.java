@@ -6,7 +6,10 @@ import com.ak.util.Numbers;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.jenetics.*;
-import io.jenetics.engine.*;
+import io.jenetics.engine.Engine;
+import io.jenetics.engine.EvolutionResult;
+import io.jenetics.engine.EvolutionStream;
+import io.jenetics.engine.InvertibleCodec;
 import io.jenetics.util.ISeq;
 import org.apache.commons.math4.legacy.analysis.MultivariateFunction;
 import org.apache.commons.math4.legacy.analysis.interpolation.AkimaSplineInterpolator;
@@ -149,7 +152,7 @@ public sealed interface Solver {
               return new Fitness(value, misfit);
             }
           }
-          return Fitness.POSITIVE_INFINITY;
+          return new Fitness(1.0e9, 1.0e9);
         });
       }
     }
@@ -483,7 +486,6 @@ public sealed interface Solver {
                 .selector(new TournamentSelector<>(parentSize))
                 .offspringSelector(new TournamentSelector<>(offspringSize))
                 .alterers(new Mutator<>(mutationRate), new UniformCrossover<>(0.6))
-                .constraint(RetryConstraint.of(modelFactory, m -> Double.isFinite(fitness.apply(m).value)))
                 .build();
 
             EvolutionStream<AnyGene<Number>, Double> stream;
@@ -491,7 +493,7 @@ public sealed interface Solver {
               stream = resetPopulation == null ? engine.stream() : engine.stream(resetPopulation);
             }
             else {
-              stream = engine.stream(evolutionState);
+              stream = engine.stream(evolutionState.population(), evolutionState.generation());
             }
             evolutionState = stream.limit(1 << 6).collect(EvolutionResult.toBestEvolutionResult());
 
@@ -528,10 +530,18 @@ public sealed interface Solver {
           }
 
           Phenotype<AnyGene<Number>, Double> refinedPhenotype = Phenotype.of(modelFactory.encode(bestSolution.model()), 0);
-          resetPopulation = Stream.concat(
+          var survivors = Stream.concat(
                   Stream.of(refinedPhenotype),
                   Objects.requireNonNull(evolutionState).population().stream()
-                      .map(phenotype -> Phenotype.<AnyGene<Number>, Double>of(phenotype.genotype(), 0))
+                      .map(p -> Phenotype.<AnyGene<Number>, Double>of(p.genotype(), 0))
+                      .distinct()
+                      .limit(eliteSize)
+              )
+              .toList();
+
+          resetPopulation = Stream.concat(
+                  survivors.stream(),
+                  Stream.generate(() -> Phenotype.<AnyGene<Number>, Double>of(modelFactory.encoding().newInstance(), 0))
               )
               .limit(size)
               .collect(ISeq.toISeq());
