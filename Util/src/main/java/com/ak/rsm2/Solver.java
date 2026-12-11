@@ -28,14 +28,12 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import java.util.stream.DoubleStream;
 import java.util.stream.Stream;
 
@@ -463,12 +461,19 @@ public sealed interface Solver {
         return Math.round(val * 1000.0) / 1000.0;
       }
 
+      private static Object geometryKey(Model model) {
+        return switch (model) {
+          case Model.Layer3AbsoluteDh(Model.Layer3Absolute l3, Model.P dp) -> List.of(l3.p(), dp);
+          case Model.Layer3RelativeDh(Model.Layer3Relative l3, Model.P dp) -> List.of(l3.p(), dp);
+          default -> model;
+        };
+      }
+
       private Solution innerSolve(Alpha alpha) {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
           Function<Model, Fitness> fitness = fitnessProvider.apply(alpha);
           EvolutionResult<AnyGene<Number>, Double> evolutionState = null;
           Solution bestSolution = new Solution(alpha, Fitness.POSITIVE_INFINITY, new Model.Empty());
-          Solution lastRefinedSolution = new Solution(alpha, Fitness.POSITIVE_INFINITY, new Model.Empty());
           double previousEpochFitness = Double.POSITIVE_INFINITY;
           int stagnantEpochs = 0;
           final double maxMutation = 1.0 / Math.E;
@@ -495,19 +500,35 @@ public sealed interface Solver {
             else {
               stream = engine.stream(evolutionState.population(), evolutionState.generation());
             }
+            // 1. Популяция крутится естественным путем (Дарвинизм)
             evolutionState = stream.limit(1 << 6).collect(EvolutionResult.toBestEvolutionResult());
 
-            Model bestPhenotype = modelFactory.decode(evolutionState.bestPhenotype().genotype());
-            Solution epochSolution = new Solution(alpha, fitness.apply(bestPhenotype), bestPhenotype);
-            if (epochSolution.fitness.value < bestSolution.fitness.value) {
-              bestSolution = epochSolution;
-            }
+            // 2. Отбираем топ-5 уникальных геометрий только для внешней проверки
+            List<Solution> topDistinctCandidates = evolutionState.population().stream()
+                .map(p -> {
+                  Model m = modelFactory.decode(p.genotype());
+                  return new Solution(alpha, fitness.apply(m), m);
+                })
+                .sorted(Comparator.comparingDouble(s -> s.fitness.value))
+                .collect(Collectors.collectingAndThen(
+                    Collectors.toMap(
+                        s -> geometryKey(s.model),
+                        Function.identity(),
+                        (s1, _) -> s1,
+                        LinkedHashMap::new
+                    ),
+                    m -> m.values().stream().limit(5).toList()
+                ));
 
-            if (!epochSolution.equals(lastRefinedSolution)) {
-              lastRefinedSolution = epochSolution;
-              Solution refined = refiner.apply(epochSolution);
+            // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
+            for (Solution candidate : topDistinctCandidates) {
+              if (candidate.fitness.value < bestSolution.fitness.value) {
+                bestSolution = candidate;
+              }
+              Solution refined = refiner.apply(candidate);
               if (refined.fitness.value < bestSolution.fitness.value) {
                 bestSolution = refined;
+                LOGGER.atDebug().log(Objects.requireNonNull(bestSolution)::toString);
               }
             }
 
@@ -655,7 +676,7 @@ public sealed interface Solver {
 
     @Override
     public Solver build() {
-      return new GeneticSolver(new FitnessProviderRecord(parametricFunctionals), Objects.requireNonNull(origin), 1 << 8);
+      return new GeneticSolver(new FitnessProviderRecord(parametricFunctionals), Objects.requireNonNull(origin), 1 << 7);
     }
   }
 }

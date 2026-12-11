@@ -232,6 +232,7 @@ class SolverTest {
         
         111.860, 162.224, 0.2166, 0.4486, 0.09
         111.354, 161.497, 0.1881, 0.426, 0.09
+        110.841, 160.642, 0.1767, 0.4176, 0.076
         """)
     @ParameterizedTest
     @CsvSource(delimiter = ',', textBlock = """
@@ -248,7 +249,7 @@ class SolverTest {
                 LOGGER.atDebug().log(() -> DoubleStream.of(apparent1, apparent2)
                     .mapToObj(x -> ValuePair.Name.RHO.of(x, 0.0).toString()).collect(Collectors.joining("; "))
                 );
-            double hStep = Metrics.Length.MILLI.toSI(0.01);
+            double hStep = Metrics.Length.MILLI.toSI(0.002);
             double p1 = Metrics.Length.MILLI.toSI(0.04) / hStep;
             return new Model.Layer3AbsoluteDh(
                 new Model.Layer3Absolute(Math.min(apparent1, apparent2), Math.max(apparent1, apparent2), Math.min(apparent1, apparent2),

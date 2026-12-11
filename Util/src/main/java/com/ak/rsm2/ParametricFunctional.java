@@ -79,8 +79,8 @@ public sealed interface ParametricFunctional {
       }
 
       protected final double regularization3(Model.Layer3Model model) {
-        return regularization(model.k1(), model.p().p1() * model.hStep()) +
-            regularization(model.k2(), model.p().pSum() * model.hStep());
+        return regularization2(model.k1(), model.p().p1() * model.hStep()) +
+            regularization2(model.k2(), model.p().pSum() * model.hStep());
       }
 
       protected final double misfit(Model model, TetrapolarMeasurement m, double dh) {
