@@ -27,7 +27,7 @@ sdk list gradle
 ```
 
 ```bash
-sdk install gradle 9.9.3
+sdk install gradle 9.9.4
 ```
 
 ## Verify Installation
