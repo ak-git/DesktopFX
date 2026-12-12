@@ -38,38 +38,7 @@ import java.util.stream.DoubleStream;
 import java.util.stream.Stream;
 
 public sealed interface Solver {
-  record Alpha(double value) {
-    public Alpha {
-      if (value < 0.0) {
-        throw new IllegalArgumentException("value %f < 0".formatted(value));
-      }
-    }
-
-    @Override
-    public String toString() {
-      return "alpha = %.4f".formatted(value);
-    }
-  }
-
-  record Fitness(double value, double misfit) {
-    public static final Fitness POSITIVE_INFINITY = new Fitness(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
-
-    public Fitness {
-      if (value < 0) {
-        throw new IllegalArgumentException("value %f < 0".formatted(value));
-      }
-      if (misfit < 0) {
-        throw new IllegalArgumentException("misfit %f < 0".formatted(misfit));
-      }
-    }
-
-    @Override
-    public String toString() {
-      return "Fitness{%.4f; misfit = %.4f}".formatted(value, misfit);
-    }
-  }
-
-  record Solution(Alpha alpha, Fitness fitness, Model model) {
+  record Solution(FitnessProvider.Alpha alpha, FitnessProvider.Fitness fitness, Model model) {
     public Solution {
       Objects.requireNonNull(alpha);
       Objects.requireNonNull(fitness);
@@ -117,50 +86,12 @@ public sealed interface Solver {
   final class SolverBuilder<M extends TetrapolarMeasurement> implements Step1<M>, Step2<M>, Step4<M>, Step5<M>, Builder<Solver> {
     private static final double STOP_FITNESS = 1.0e-6;
 
-    sealed interface FitnessProvider extends Function<Alpha, Function<Model, Fitness>> {
-      double dataErrorNormBase();
-    }
-
-    private record FitnessProviderRecord(Collection<ParametricFunctional> parametricFunctionals,
-                                         double dataErrorNormBase) implements FitnessProvider {
-      private FitnessProviderRecord {
-        Objects.requireNonNull(parametricFunctionals);
-        if (dataErrorNormBase < 0) {
-          throw new IllegalArgumentException("%f".formatted(dataErrorNormBase));
-        }
-      }
-
-      private FitnessProviderRecord(Collection<ParametricFunctional> parametricFunctionals) {
-        this(parametricFunctionals, parametricFunctionals.stream().mapToDouble(ParametricFunctional::dataErrorNorm)
-            .reduce(Math::hypot).orElseThrow());
-      }
-
-      @Override
-      public Function<Model, Fitness> apply(Alpha alpha) {
-        Cache<Model, Fitness> fitnessCache = Caffeine.newBuilder().maximumSize(1 << 16).build();
-        return model -> fitnessCache.get(model, m -> {
-          double stab = parametricFunctionals.stream()
-              .mapToDouble(f -> f.regularization(ParametricFunctional.Regularization.ZERO_MAX_LOG).applyAsDouble(m))
-              .sum();
-          if (Double.isFinite(stab)) {
-            double misfit = parametricFunctionals.stream()
-                .mapToDouble(f -> f.misfit().applyAsDouble(m)).reduce(StrictMath::hypot).orElseThrow();
-            if (Double.isFinite(misfit)) {
-              double value = StrictMath.hypot(misfit, StrictMath.sqrt(alpha.value * stab));
-              return new Fitness(value, misfit);
-            }
-          }
-          return new Fitness(1.0e9, 1.0e9);
-        });
-      }
-    }
-
     private record NelderMeadRefiner(Model origin,
-                                     Function<Model, Fitness> fitness) implements UnaryOperator<Solution> {
+                                     Function<Model, FitnessProvider.Fitness> fitness) implements UnaryOperator<Solution> {
       private static final Logger LOGGER = LoggerFactory.getLogger(NelderMeadRefiner.class);
       private static final int MAX_SIMPLEX_EVALUATIONS = 1 << 8;
 
-      private NelderMeadRefiner(Model origin, Function<Model, Fitness> fitness) {
+      private NelderMeadRefiner(Model origin, Function<Model, FitnessProvider.Fitness> fitness) {
         this.origin = Objects.requireNonNull(origin);
         this.fitness = Objects.requireNonNull(fitness);
       }
@@ -180,7 +111,7 @@ public sealed interface Solver {
               if (point[0] < kMin || point[0] > kMax || point[1] < 0 || point[1] > hExt) {
                 return Double.POSITIVE_INFINITY;
               }
-              return fitness.apply(new Model.Layer2Relative(K.of(point[0]), point[1])).value;
+              return fitness.apply(new Model.Layer2Relative(K.of(point[0]), point[1])).value();
             }, init, steps);
             yield new Model.Layer2Relative(K.of(opt[0]), opt[1]);
           }
@@ -202,7 +133,7 @@ public sealed interface Solver {
                   point[2] < dhMin || point[2] > dhMax) {
                 return Double.POSITIVE_INFINITY;
               }
-              return fitness.apply(new Model.Layer2RelativeDh(K.of(point[0]), point[1], point[2])).value;
+              return fitness.apply(new Model.Layer2RelativeDh(K.of(point[0]), point[1], point[2])).value();
             }, init, steps);
             yield new Model.Layer2RelativeDh(K.of(opt[0]), opt[1], opt[2]);
           }
@@ -223,7 +154,7 @@ public sealed interface Solver {
                 return Double.POSITIVE_INFINITY;
               }
               return fitness.apply(new Model.Layer3RelativeDh(
-                  new Model.Layer3Relative(K.of(point[0]), K.of(point[1]), hStep, p), dp)).value;
+                  new Model.Layer3Relative(K.of(point[0]), K.of(point[1]), hStep, p), dp)).value();
             }, init, steps);
             yield new Model.Layer3RelativeDh(new Model.Layer3Relative(K.of(opt[0]), K.of(opt[1]), hStep, p), dp);
           }
@@ -244,7 +175,7 @@ public sealed interface Solver {
                 return Double.POSITIVE_INFINITY;
               }
               return fitness.apply(new Model.Layer3AbsoluteDh(
-                  new Model.Layer3Absolute(point[0], point[1], point[2], hStep, p), dp)).value;
+                  new Model.Layer3Absolute(point[0], point[1], point[2], hStep, p), dp)).value();
             }, init, steps);
             yield new Model.Layer3AbsoluteDh(new Model.Layer3Absolute(opt[0], opt[1], opt[2], hStep, p), dp);
           }
@@ -327,7 +258,7 @@ public sealed interface Solver {
       private final FitnessProvider fitnessProvider;
       private final Model origin;
       private final InvertibleCodec<Model, AnyGene<Number>> modelFactory;
-      private final Cache<Alpha, Solution> alphaCache = Caffeine.newBuilder().maximumSize(1 << 6).build();
+      private final Cache<FitnessProvider.Alpha, Solution> alphaCache = Caffeine.newBuilder().maximumSize(1 << 6).build();
       private @Nullable ISeq<Phenotype<AnyGene<Number>, Double>> resetPopulation;
 
       private GeneticSolver(FitnessProvider fitnessProvider, Model origin, int size) {
@@ -469,11 +400,11 @@ public sealed interface Solver {
         };
       }
 
-      private Solution innerSolve(Alpha alpha) {
+      private Solution innerSolve(FitnessProvider.Alpha alpha) {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-          Function<Model, Fitness> fitness = fitnessProvider.apply(alpha);
+          Function<Model, FitnessProvider.Fitness> fitness = fitnessProvider.apply(alpha);
           EvolutionResult<AnyGene<Number>, Double> evolutionState = null;
-          Solution bestSolution = new Solution(alpha, Fitness.POSITIVE_INFINITY, new Model.Empty());
+          Solution bestSolution = new Solution(alpha, FitnessProvider.Fitness.MAX, new Model.Empty());
           double previousEpochFitness = Double.POSITIVE_INFINITY;
           int stagnantEpochs = 0;
           final double maxMutation = 1.0 / Math.E;
@@ -483,7 +414,7 @@ public sealed interface Solver {
 
           for (int epoch = 0, totalEpochs = 1 << 4; epoch < totalEpochs; epoch++) {
             double mutationRate = minMutation + (maxMutation - minMutation) * StrictMath.pow(decayFactor, epoch);
-            Engine<AnyGene<Number>, Double> engine = Engine.builder(model -> fitness.apply(model).value, modelFactory)
+            Engine<AnyGene<Number>, Double> engine = Engine.builder(model -> fitness.apply(model).value(), modelFactory)
                 .populationSize(size)
                 .optimize(Optimize.MINIMUM)
                 .executor(executor)
@@ -509,7 +440,7 @@ public sealed interface Solver {
                   Model m = modelFactory.decode(p.genotype());
                   return new Solution(alpha, fitness.apply(m), m);
                 })
-                .sorted(Comparator.comparingDouble(s -> s.fitness.value))
+                .sorted(Comparator.comparingDouble(s -> s.fitness.value()))
                 .collect(Collectors.collectingAndThen(
                     Collectors.toMap(
                         s -> geometryKey(s.model),
@@ -522,22 +453,22 @@ public sealed interface Solver {
 
             // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
             for (Solution candidate : topDistinctCandidates) {
-              if (candidate.fitness.value < bestSolution.fitness.value) {
+              if (candidate.fitness.value() < bestSolution.fitness.value()) {
                 bestSolution = candidate;
               }
               Solution refined = refiner.apply(candidate);
-              if (refined.fitness.value < bestSolution.fitness.value) {
+              if (refined.fitness.value() < bestSolution.fitness.value()) {
                 bestSolution = refined;
                 LOGGER.atDebug().log(Objects.requireNonNull(bestSolution)::toString);
               }
             }
 
-            if (previousEpochFitness - bestSolution.fitness.value < STOP_FITNESS) {
+            if (previousEpochFitness - bestSolution.fitness.value() < STOP_FITNESS) {
               stagnantEpochs++;
             }
             else {
               stagnantEpochs = 0;
-              previousEpochFitness = bestSolution.fitness.value;
+              previousEpochFitness = bestSolution.fitness.value();
             }
 
             LOGGER.atDebug().addKeyValue("Эпоха", "%02d/%02d".formatted(epoch + 1, totalEpochs))
@@ -545,7 +476,7 @@ public sealed interface Solver {
                 .addKeyValue("Мутация", "%04.1f %%".formatted(mutationRate * 100))
                 .log(Objects.requireNonNull(bestSolution)::toString);
 
-            if (bestSolution.fitness.value < STOP_FITNESS || (epoch > totalEpochs / 2 - 1 && stagnantEpochs > 2)) {
+            if (bestSolution.fitness.value() < STOP_FITNESS || (epoch > totalEpochs / 2 - 1 && stagnantEpochs > 2)) {
               break;
             }
           }
@@ -573,7 +504,7 @@ public sealed interface Solver {
       }
 
       private Solution solve(double alpha) {
-        return alphaCache.get(new Alpha(alpha), this::innerSolve);
+        return alphaCache.get(new FitnessProvider.Alpha(alpha), this::innerSolve);
       }
 
       @Override
@@ -589,21 +520,21 @@ public sealed interface Solver {
                     DoubleStream.of(0.0)
                 )
                 .toArray())
-            .stream().sorted(Comparator.comparingDouble(s -> s.fitness.value)).toList();
+            .stream().sorted(Comparator.comparingDouble(s -> s.fitness.value())).toList();
 
         UnivariateInterpolator interpolator = new AkimaSplineInterpolator(true);
-        double[] x = solutions.stream().mapToDouble(s -> s.fitness.misfit).toArray();
-        double[] y = solutions.stream().mapToDouble(s -> s.alpha.value).toArray();
+        double[] x = solutions.stream().mapToDouble(s -> s.fitness.misfit()).toArray();
+        double[] y = solutions.stream().mapToDouble(s -> s.alpha.value()).toArray();
 
         double dataErrorNormBase = fitnessProvider.dataErrorNormBase();
-        double dataErrorNormShift = solve(0.0).fitness().misfit;
+        double dataErrorNormShift = solve(0.0).fitness().misfit();
         double dataErrorNorm = dataErrorNormBase + dataErrorNormShift;
         double alpha = interpolator.interpolate(x, y).value(dataErrorNorm);
         LOGGER.atInfo()
             .addKeyValue("data Error Norm Base", () -> "%.4f".formatted(dataErrorNormBase))
             .addKeyValue("data Error Norm Shift", () -> "%.4f".formatted(dataErrorNormShift))
             .addKeyValue("target misfit", () -> "%.4f".formatted(dataErrorNorm))
-            .log(() -> new Alpha(alpha).toString());
+            .log(() -> new FitnessProvider.Alpha(alpha).toString());
         return solve(alpha);
       }
     }
@@ -676,7 +607,8 @@ public sealed interface Solver {
 
     @Override
     public Solver build() {
-      return new GeneticSolver(new FitnessProviderRecord(parametricFunctionals), Objects.requireNonNull(origin), 1 << 7);
+      return new GeneticSolver(new FitnessProvider.FitnessProviderRecord(parametricFunctionals),
+          Objects.requireNonNull(origin), 1 << 8);
     }
   }
 }

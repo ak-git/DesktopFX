@@ -20,7 +20,11 @@ public sealed interface ParametricFunctional {
 
   double dataErrorNorm();
 
+  double dataErrorNormShared();
+
   ToDoubleFunction<Model> misfit();
+
+  ToDoubleFunction<Model> misfitShared();
 
   ToDoubleFunction<Model> regularization(Regularization regularization);
 
@@ -96,7 +100,27 @@ public sealed interface ParametricFunctional {
               StrictMath.hypot(log(resistivity.value() / apparent), log(resistivity.derivative() / derivativeApparentByPhi));
           default -> throw new IllegalArgumentException("Unexpected value: " + model);
         };
-        return Double.isNaN(v) ? Double.POSITIVE_INFINITY : Math.abs(v);
+        return Double.isFinite(v) ? Math.abs(v) : Double.POSITIVE_INFINITY;
+      }
+
+      @Override
+      public final ToDoubleFunction<Model> misfitShared() {
+        return model -> {
+          Resistivity.Step1 r = Resistivity.of(system);
+          Resistivity.Apparent resistivity = r.apparent(model);
+          double apparent = r.apparent(measurement.ohms());
+
+          double v = 0.0;
+          if (model instanceof Model.Layer2RelativeDh) {
+            v = log(resistivity.value() / apparent);
+          }
+          return Double.isFinite(v) ? v : Double.POSITIVE_INFINITY;
+        };
+      }
+
+      @Override
+      public double dataErrorNormShared() {
+        return 0.0;
       }
 
       private static final class Diff extends AbstractParametricFunctional<TetrapolarMeasurement.Diff> {
@@ -176,6 +200,11 @@ public sealed interface ParametricFunctional {
       private static final class MaxDiffRelative extends AbstractDiffRelative<TetrapolarMeasurement.MaxDiff> {
         private MaxDiffRelative(ElectrodeSystem.Inexact system, TetrapolarMeasurement.MaxDiff measurement) {
           super(system, measurement);
+        }
+
+        @Override
+        public double dataErrorNormShared() {
+          return dataErrorNorm();
         }
 
         @Override

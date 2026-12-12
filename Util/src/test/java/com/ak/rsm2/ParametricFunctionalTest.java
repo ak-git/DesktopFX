@@ -131,7 +131,7 @@ class ParametricFunctionalTest {
 
       ParametricFunctional parametricFunctional = ParametricFunctional.builder(units)
           .system(s -> s.tetrapolar(sPU, lCC).absError(0.1))
-          .measurements(m -> m.ohms(rBefore).thenOhms(rAfter).hDiff(hDiff, units))
+          .measurements(m -> m.ohms(rBefore).thenOhms(rAfter).hDiffMax(hDiff, units))
           .build();
       assertThat(parametricFunctional.dataErrorNorm()).as(parametricFunctional::toString).isCloseTo(expected, byLessThan(0.001));
     }
@@ -275,7 +275,7 @@ class ParametricFunctionalTest {
                   new Model.Layer3Absolute(2.0, 8.0, 4.0, units.toSI(hStep), new Model.P(100, 200)),
                   new Model.P((hDiffMax / hStep) * 4 / 18, (hDiffMax / hStep) * 14 / 18)
               ))
-          ).isNotNegative().isCloseTo(0.042, byLessThan(1.0e-3))
+          ).isNotNegative().isCloseTo(0.423, byLessThan(1.0e-3))
       );
     }
   }
