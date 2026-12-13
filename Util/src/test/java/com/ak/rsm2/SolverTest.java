@@ -22,13 +22,8 @@ class SolverTest {
   @Nested
   class WaterTest {
     @Disabled("""
-        alpha = 0,0065; fitness = 0,0396; Layer2{k₁₂ = 0,967; h = 4,687 mm}
-        alpha = 0,0028; fitness = 0,0404; Layer2{k₁₂ = 0,972; h = 9,774 mm}
-        alpha = 0,0012; fitness = 0,0286; Layer2{k₁₂ = 0,944; h = 14,365 mm}
-        alpha = 0,0012; fitness = 0,0364; Layer2{k₁₂ = 0,949; h = 19,517 mm}
-        alpha = 0,0008; fitness = 0,0287; Layer2{k₁₂ = 0,642; h = 20,004 mm}
-        alpha = 0,0005; fitness = 0,0279; Layer2{k₁₂ = 0,372; h = 20,563 mm}
-        alpha = 0,0003; fitness = 0,0265; Layer2{k₁₂ = 0,981; h = 33,801 mm}
+        data Error Norm Base=0,0238 data Error Norm Shift=0,0006 target misfit=0,0244- alpha = 0,0158
+        alpha = 0,0158; Fitness{0,0550; misfit = 0,0285}; Layer2{k₁₂ = 0,934; h = 4,432 mm}
         """)
     @ParameterizedTest
     @CsvSource(delimiter = ',', textBlock = """
@@ -54,14 +49,8 @@ class SolverTest {
     }
 
     @Disabled("""
-        -data Error Norm Base=0,0238 alpha = 0 data Error Norm Shift=0,0031 total data Error Norm=0,0269-
-        -alpha=0,0015- k₁₂ = 0,942; h = 04,328 mm; Δh = -0,048 mm
-        -alpha=0,0013- k₁₂ = 0,934; h = 09,498 mm; Δh = -0,050 mm
-        -alpha=0,0013- k₁₂ = 0,881; h = 13,875 mm; Δh = -0,050 mm
-        -alpha=0,0011- k₁₂ = 0,884; h = 18,925 mm; Δh = -0,050 mm
-        -alpha=0,0021- k₁₂ = 0,600; h = 18,907 mm; Δh = -0,046 mm
-        -alpha=0,0023- k₁₂ = 0,466; h = 19,539 mm; Δh = -0,034 mm
-        -alpha=0,0002- k₁₂ = 0,957; h = 31,734 mm; Δh = -0,042 mm
+        data Error Norm Base=0,0407 data Error Norm Shift=0,0007 target misfit=0,0414- alpha = 0,0350
+        alpha = 0,0350; Fitness{0,0842; misfit = 0,0413}; {Layer2{k₁₂ = 0,951; h = 4,201 mm}; Δh = -0,046 mm
         """)
     @ParameterizedTest
     @CsvSource(delimiter = ',', textBlock = """
@@ -119,11 +108,11 @@ class SolverTest {
 
     @Disabled("""
         e8422_2023_05_25_14_04_43
-        -data Error Norm Base=0,0339 alpha = 0 data Error Norm Shift=0,0000 total data Error Norm=0,0339-
-        -alpha=0,0058- k₁₂ = -0,247; h = 8,326 mm; Δh = 0,127 mm
-        -alpha=0,0072- k₁₂ = -0,323; h = 8,514 mm; Δh = 0,130 mm
-        -alpha=0,0075- k₁₂ = -0,253; h = 7,101 mm; Δh = 0,140 mm
-        -alpha=0,0072- k₁₂ = -0,248; h = 7,061 mm; Δh = 0,140 mm
+        -data Error Norm Base=0,0580 data Error Norm Shift=0,0684 target misfit=0,1264- alpha = 0,0925
+        alpha = 0,0608; Fitness{0,2432; misfit = 0,1019}; {Layer2{k₁₂ = -0,501; h = 09,630 mm}; Δh = 0,089 mm}
+        alpha = 0,0925; Fitness{0,2661; misfit = 0,1265}; {Layer2{k₁₂ = -0,618; h = 10,042 mm}; Δh = 0,103 mm}
+        alpha = 0,0852; Fitness{0,2629; misfit = 0,1302}; {Layer2{k₁₂ = -0,501; h = 08,481 mm}; Δh = 0,104 mm}
+        alpha = 0,0861; Fitness{0,2678; misfit = 0,1343}; {Layer2{k₁₂ = -0,493; h = 08,449 mm}; Δh = 0,103 mm}
         """)
     @ParameterizedTest
     @CsvSource(delimiter = ',', textBlock = """
@@ -151,16 +140,16 @@ class SolverTest {
     @Disabled("""
         2025-04-23 E-9712 ak 6 мм
         Оценка предела h
-        alpha = 0,0011; fitness = 0,0362; Layer2{k₁₂ = -0,452; h = 12,744 mm}
-        alpha = 0,0023; fitness = 0,0390; Layer2{k₁₂ = -0,496; h = 9,813 mm}
+        alpha = 0,0226; Fitness{0,1865; misfit = 0,0396}; Layer2{k₁₂ = -0,482; h = 11,692 mm}
+        alpha = 0,0327; Fitness{0,1598; misfit = 0,0391}; Layer2{k₁₂ = -0,511; h = 8,977 mm}
         """)
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
         129.195 | 200.848 | 0.0985 | 0.2742 | 0.090
         124.861 | 184.182 | 0.2400 | 0.5270 | 0.090
         """)
-    void hDiff(double r1, double r2, double r1Diff, double r2Diff, double hDiffMilli) {
-      Solver.Solution solution = Solver.<TetrapolarMeasurement.Diff>of(7.0, Metrics.Length.MILLI)
+    void hDiffLayer2(double r1, double r2, double r1Diff, double r2Diff, double hDiffMilli) {
+      Solver.Solution solution = Solver.<TetrapolarMeasurement.Diff>of(6.0, Metrics.Length.MILLI)
           .system1x3(m -> m.ohms(r1).thenOhms(r1 + r1Diff).hDiff(hDiffMilli, Metrics.Length.MILLI))
           .system5x3(m -> m.ohms(r2).thenOhms(r2 + r2Diff).hDiff(hDiffMilli, Metrics.Length.MILLI))
           .origin(systems -> {
@@ -175,8 +164,8 @@ class SolverTest {
     @Disabled("""
         2025-04-23 E-9712 ak 6 мм
         Оценка перемещения индентора по двухслойной модели
-        alpha = 0,0020; fitness = 0,0441; {Layer2{k₁₂ = -0,776; h = 10,737 mm}; Δh = 0,043 mm}
-        alpha = 0,0029; fitness = 0,0415; {Layer2{k₁₂ = -0,651; h = 8,176 mm}; Δh = 0,054 mm}
+        alpha = 0,0218; Fitness{0,1829; misfit = 0,1043}; {Layer2{k₁₂ = -0,610; h = 10,973 mm}; Δh = 0,058 mm}
+        alpha = 0,1493; Fitness{0,3007; misfit = 0,1174}; {Layer2{k₁₂ = -0,772; h = 9,227 mm}; Δh = 0,065 mm}
         """)
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """

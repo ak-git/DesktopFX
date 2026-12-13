@@ -89,7 +89,7 @@ public sealed interface Solver {
     private record NelderMeadRefiner(Model origin,
                                      Function<Model, FitnessProvider.Fitness> fitness) implements UnaryOperator<Solution> {
       private static final Logger LOGGER = LoggerFactory.getLogger(NelderMeadRefiner.class);
-      private static final int MAX_SIMPLEX_EVALUATIONS = 1 << 8;
+      private static final int MAX_SIMPLEX_EVALUATIONS = 1 << 10;
 
       private NelderMeadRefiner(Model origin, Function<Model, FitnessProvider.Fitness> fitness) {
         this.origin = Objects.requireNonNull(origin);
@@ -260,6 +260,7 @@ public sealed interface Solver {
       private final InvertibleCodec<Model, AnyGene<Number>> modelFactory;
       private final Cache<FitnessProvider.Alpha, Solution> alphaCache = Caffeine.newBuilder().maximumSize(1 << 6).build();
       private @Nullable ISeq<Phenotype<AnyGene<Number>, Double>> resetPopulation;
+      private @Nullable Model lastBestModel;
 
       private GeneticSolver(FitnessProvider fitnessProvider, Model origin, int size) {
         this.fitnessProvider = Objects.requireNonNull(fitnessProvider);
@@ -404,13 +405,15 @@ public sealed interface Solver {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
           Function<Model, FitnessProvider.Fitness> fitness = fitnessProvider.apply(alpha);
           EvolutionResult<AnyGene<Number>, Double> evolutionState = null;
-          Solution bestSolution = new Solution(alpha, FitnessProvider.Fitness.MAX, new Model.Empty());
+          NelderMeadRefiner refiner = new NelderMeadRefiner(origin, fitness);
+          Solution bestSolution = lastBestModel == null
+              ? new Solution(alpha, FitnessProvider.Fitness.MAX, new Model.Empty())
+              : refiner.apply(new Solution(alpha, fitness.apply(lastBestModel), lastBestModel));
           double previousEpochFitness = Double.POSITIVE_INFINITY;
           int stagnantEpochs = 0;
           final double maxMutation = 1.0 / Math.E;
           final double minMutation = 0.01;
           final double decayFactor = 0.85;
-          NelderMeadRefiner refiner = new NelderMeadRefiner(origin, fitness);
 
           for (int epoch = 0, totalEpochs = 1 << 4; epoch < totalEpochs; epoch++) {
             double mutationRate = minMutation + (maxMutation - minMutation) * StrictMath.pow(decayFactor, epoch);
@@ -481,9 +484,10 @@ public sealed interface Solver {
             }
           }
 
+          lastBestModel = bestSolution.model();
           Phenotype<AnyGene<Number>, Double> refinedPhenotype = Phenotype.of(modelFactory.encode(bestSolution.model()), 0);
           var survivors = Stream.concat(
-                  Stream.of(refinedPhenotype),
+                  Stream.generate(() -> refinedPhenotype).limit(eliteSize),
                   Objects.requireNonNull(evolutionState).population().stream()
                       .map(p -> Phenotype.<AnyGene<Number>, Double>of(p.genotype(), 0))
                       .distinct()
@@ -516,7 +520,7 @@ public sealed interface Solver {
       public Solution solve() {
         Collection<Solution> solutions = solve(
             DoubleStream.concat(
-                    Numbers.rangeLog(1.0 / 10.0, 1.0 / 0.001, 7).map(x -> 1.0 / x),
+                    Numbers.rangeLog(1.0, 1.0 / 0.001, 7).map(x -> 1.0 / x),
                     DoubleStream.of(0.0)
                 )
                 .toArray())
@@ -608,7 +612,7 @@ public sealed interface Solver {
     @Override
     public Solver build() {
       return new GeneticSolver(new FitnessProvider.FitnessProviderRecord(parametricFunctionals),
-          Objects.requireNonNull(origin), 1 << 8);
+          Objects.requireNonNull(origin), 1 << 10);
     }
   }
 }
