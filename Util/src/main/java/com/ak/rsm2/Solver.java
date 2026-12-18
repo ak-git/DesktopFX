@@ -138,25 +138,40 @@ public sealed interface Solver {
             yield new Model.Layer2RelativeDh(K.of(opt[0]), opt[1], opt[2]);
           }
           case Model.Layer3RelativeDh(Model.Layer3Relative(K k1, K k2, double hStep, Model.P p), Model.P dp)
-              when origin instanceof Model.Layer3RelativeDh(Model.Layer3Relative l3Ext, _) -> {
+              when origin instanceof Model.Layer3RelativeDh(Model.Layer3Relative l3Ext, Model.P dpExt) -> {
             double k1Min = Math.min(l3Ext.k1().value(), 0);
             double k1Max = Math.max(0, l3Ext.k1().value());
             double k2Min = Math.min(l3Ext.k2().value(), 0);
             double k2Max = Math.max(0, l3Ext.k2().value());
-            double[] init = {k1.value(), k2.value()};
+            double[] init = {k1.value(), k2.value(), p.p1(), p.p2mp1(), dp.p1()};
             double[] steps = {
                 directedStep(init[0], k1Min, k1Max, 0.05),
-                directedStep(init[1], k2Min, k2Max, 0.05)
+                directedStep(init[1], k2Min, k2Max, 0.05),
+                3.0,
+                3.0,
+                3.0
             };
             double[] opt = optimizeNelderMead(point -> {
               if (point[0] < k1Min || point[0] > k1Max ||
-                  point[1] < k2Min || point[1] > k2Max) {
+                  point[1] < k2Min || point[1] > k2Max ||
+                  point[2] < 1 || point[2] > l3Ext.p().p1() ||
+                  point[3] < 1 || point[3] > l3Ext.p().p2mp1() ||
+                  point[4] < 0 || point[4] > dpExt.p1()) {
                 return Double.POSITIVE_INFINITY;
               }
+              double p1 = point[2];
+              double p2mp1 = point[3];
+              double dp1 = point[4];
               return fitness.apply(new Model.Layer3RelativeDh(
-                  new Model.Layer3Relative(K.of(point[0]), K.of(point[1]), hStep, p), dp)).value();
+                  new Model.Layer3Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(p1, p2mp1)),
+                  new Model.P(dp1, dp.pSum() - dp1))).value();
             }, init, steps);
-            yield new Model.Layer3RelativeDh(new Model.Layer3Relative(K.of(opt[0]), K.of(opt[1]), hStep, p), dp);
+            double optP1 = opt[2];
+            double optP2mp1 = opt[3];
+            double optDp1 = opt[4];
+            yield new Model.Layer3RelativeDh(
+                new Model.Layer3Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(optP1, optP2mp1)),
+                new Model.P(optDp1, dp.pSum() - optDp1));
           }
           case Model.Layer3AbsoluteDh(
               Model.Layer3Absolute(double rho1, double rho2, double rho3, double hStep, Model.P p), Model.P dp
@@ -260,7 +275,8 @@ public sealed interface Solver {
       private final InvertibleCodec<Model, AnyGene<Number>> modelFactory;
       private final Cache<FitnessProvider.Alpha, Solution> alphaCache = Caffeine.newBuilder().maximumSize(1 << 6).build();
       private @Nullable ISeq<Phenotype<AnyGene<Number>, Double>> resetPopulation;
-      private @Nullable Model lastBestModel;
+      private @Nullable Model minMisfitModel;
+      private double minMisfit = Double.POSITIVE_INFINITY;
 
       private GeneticSolver(FitnessProvider fitnessProvider, Model origin, int size) {
         this.fitnessProvider = Objects.requireNonNull(fitnessProvider);
@@ -276,8 +292,8 @@ public sealed interface Solver {
                   AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(0, hExtremal))
               ),
               chromosomes -> new Model.Layer2Relative(
-                  K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
-                  round3(chromosomes.get(1).gene().allele().doubleValue())
+                  K.of(chromosomes.get(0).gene().allele().doubleValue()),
+                  round6(chromosomes.get(1).gene().allele().doubleValue())
               ),
               model -> {
                 if (model instanceof Model.Layer2Relative(K k, double h)) {
@@ -296,9 +312,9 @@ public sealed interface Solver {
                   AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(Math.min(dhExtremal, 0), Math.max(0, dhExtremal)))
               ),
               chromosomes -> new Model.Layer2RelativeDh(
-                  K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
-                  round3(chromosomes.get(1).gene().allele().doubleValue()),
-                  round3(chromosomes.get(2).gene().allele().doubleValue())
+                  K.of(chromosomes.get(0).gene().allele().doubleValue()),
+                  round6(chromosomes.get(1).gene().allele().doubleValue()),
+                  round6(chromosomes.get(2).gene().allele().doubleValue())
               ),
               model -> {
                 if (model instanceof Model.Layer2RelativeDh(Model.Layer2Relative layer2Relative, double dh)) {
@@ -321,24 +337,28 @@ public sealed interface Solver {
                   AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
                       Math.min(layer3Extremal.k2().value(), 0), Math.max(0, layer3Extremal.k2().value()))),
                   AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(1, layer3Extremal.p().p1() + 1)),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(1, layer3Extremal.p().p2mp1() + 1))
+                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(1, layer3Extremal.p().p2mp1() + 1)),
+                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(0, dpExtremal.p1() + 1))
               ),
               chromosomes -> {
                 Model.Layer3Relative layer3Relative = new Model.Layer3Relative(
-                    K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
-                    K.of(round3(chromosomes.get(1).gene().allele().doubleValue())),
+                    K.of(chromosomes.get(0).gene().allele().doubleValue()),
+                    K.of(chromosomes.get(1).gene().allele().doubleValue()),
                     layer3Extremal.hStep(),
                     new Model.P(chromosomes.get(2).gene().allele().intValue(), chromosomes.get(3).gene().allele().intValue())
                 );
-                return new Model.Layer3RelativeDh(layer3Relative, dpExtremal);
+                int dp1 = chromosomes.get(4).gene().allele().intValue();
+                int dp2mp1 = dpExtremal.pSum() - dp1;
+                return new Model.Layer3RelativeDh(layer3Relative, new Model.P(dp1, dp2mp1));
               },
               model -> {
-                if (model instanceof Model.Layer3RelativeDh(Model.Layer3Relative layer3, _)) {
+                if (model instanceof Model.Layer3RelativeDh(Model.Layer3Relative layer3, Model.P dp)) {
                   return Genotype.of(
                       AnyChromosome.of(() -> layer3.k1().value()),
                       AnyChromosome.of(() -> layer3.k2().value()),
                       AnyChromosome.of(() -> layer3.p().p1()),
-                      AnyChromosome.of(() -> layer3.p().p2mp1())
+                      AnyChromosome.of(() -> layer3.p().p2mp1()),
+                      AnyChromosome.of(dp::p1)
                   );
                 }
                 else {
@@ -358,9 +378,9 @@ public sealed interface Solver {
               ),
               chromosomes -> {
                 Model.Layer3Absolute layer3Absolute = new Model.Layer3Absolute(
-                    round3(chromosomes.get(0).gene().allele().doubleValue()),
-                    round3(chromosomes.get(1).gene().allele().doubleValue()),
-                    round3(chromosomes.get(2).gene().allele().doubleValue()),
+                    round6(chromosomes.get(0).gene().allele().doubleValue()),
+                    round6(chromosomes.get(1).gene().allele().doubleValue()),
+                    round6(chromosomes.get(2).gene().allele().doubleValue()),
                     layer3Extremal.hStep(),
                     new Model.P(chromosomes.get(3).gene().allele().intValue(), chromosomes.get(4).gene().allele().intValue())
                 );
@@ -389,8 +409,8 @@ public sealed interface Solver {
         };
       }
 
-      private static double round3(double val) {
-        return Math.round(val * 1000.0) / 1000.0;
+      private static double round6(double val) {
+        return Math.round(val * 1000_000.0) / 1000_000.0;
       }
 
       private static Object geometryKey(Model model) {
@@ -406,9 +426,9 @@ public sealed interface Solver {
           Function<Model, FitnessProvider.Fitness> fitness = fitnessProvider.apply(alpha);
           EvolutionResult<AnyGene<Number>, Double> evolutionState = null;
           NelderMeadRefiner refiner = new NelderMeadRefiner(origin, fitness);
-          Solution bestSolution = lastBestModel == null
+          Solution bestSolution = minMisfitModel == null
               ? new Solution(alpha, FitnessProvider.Fitness.MAX, new Model.Empty())
-              : refiner.apply(new Solution(alpha, fitness.apply(lastBestModel), lastBestModel));
+              : refiner.apply(new Solution(alpha, fitness.apply(minMisfitModel), minMisfitModel));
           double previousEpochFitness = Double.POSITIVE_INFINITY;
           int stagnantEpochs = 0;
           final double maxMutation = 1.0 / Math.E;
@@ -462,7 +482,6 @@ public sealed interface Solver {
               Solution refined = refiner.apply(candidate);
               if (refined.fitness.value() < bestSolution.fitness.value()) {
                 bestSolution = refined;
-                LOGGER.atDebug().log(Objects.requireNonNull(bestSolution)::toString);
               }
             }
 
@@ -479,12 +498,15 @@ public sealed interface Solver {
                 .addKeyValue("Мутация", "%04.1f %%".formatted(mutationRate * 100))
                 .log(Objects.requireNonNull(bestSolution)::toString);
 
-            if (bestSolution.fitness.value() < STOP_FITNESS || (epoch > totalEpochs / 2 - 1 && stagnantEpochs > 2)) {
+            if (bestSolution.fitness.value() < STOP_FITNESS || (epoch > totalEpochs / 2 - 1 && stagnantEpochs > 4)) {
               break;
             }
           }
 
-          lastBestModel = bestSolution.model();
+          if (bestSolution.fitness().misfit() < minMisfit) {
+            minMisfit = bestSolution.fitness().misfit();
+            minMisfitModel = bestSolution.model();
+          }
           Phenotype<AnyGene<Number>, Double> refinedPhenotype = Phenotype.of(modelFactory.encode(bestSolution.model()), 0);
           var survivors = Stream.concat(
                   Stream.generate(() -> refinedPhenotype).limit(eliteSize),
@@ -518,27 +540,25 @@ public sealed interface Solver {
 
       @Override
       public Solution solve() {
+        double dataErrorNormBase = fitnessProvider.dataErrorNormBase();
+        double dataErrorNormShift = solve(0.0).fitness().misfit();
+        double dataErrorNorm = dataErrorNormBase + dataErrorNormShift;
+        LOGGER.atInfo()
+            .addKeyValue("data Error Norm Base", () -> "%.4f".formatted(dataErrorNormBase))
+            .addKeyValue("data Error Norm Shift", () -> "%.4f".formatted(dataErrorNormShift))
+            .addKeyValue("target misfit", () -> "%.4f".formatted(dataErrorNorm))
+            .log("");
+
         Collection<Solution> solutions = solve(
-            DoubleStream.concat(
-                    Numbers.rangeLog(1.0, 1.0 / 0.001, 7).map(x -> 1.0 / x),
-                    DoubleStream.of(0.0)
-                )
-                .toArray())
-            .stream().sorted(Comparator.comparingDouble(s -> s.fitness.value())).toList();
+            DoubleStream.concat(DoubleStream.of(0.0), Numbers.rangeLog(0.01, 1.0, 7)).toArray()).stream()
+            .sorted(Comparator.comparingDouble(s -> s.fitness.value())).toList();
 
         UnivariateInterpolator interpolator = new AkimaSplineInterpolator(true);
         double[] x = solutions.stream().mapToDouble(s -> s.fitness.misfit()).toArray();
         double[] y = solutions.stream().mapToDouble(s -> s.alpha.value()).toArray();
 
-        double dataErrorNormBase = fitnessProvider.dataErrorNormBase();
-        double dataErrorNormShift = solve(0.0).fitness().misfit();
-        double dataErrorNorm = dataErrorNormBase + dataErrorNormShift;
         double alpha = interpolator.interpolate(x, y).value(dataErrorNorm);
-        LOGGER.atInfo()
-            .addKeyValue("data Error Norm Base", () -> "%.4f".formatted(dataErrorNormBase))
-            .addKeyValue("data Error Norm Shift", () -> "%.4f".formatted(dataErrorNormShift))
-            .addKeyValue("target misfit", () -> "%.4f".formatted(dataErrorNorm))
-            .log(() -> new FitnessProvider.Alpha(alpha).toString());
+        LOGGER.atInfo().log(() -> new FitnessProvider.Alpha(alpha).toString());
         return solve(alpha);
       }
     }
