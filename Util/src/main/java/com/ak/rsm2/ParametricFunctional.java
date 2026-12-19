@@ -99,13 +99,15 @@ public sealed interface ParametricFunctional {
       @Override
       public final ToDoubleFunction<Model> misfitShared() {
         return model -> {
-          double v = 0.0;
-          if (model instanceof Model.Layer2DhModel.Relative || model instanceof Model.Layer3DhModel.Relative) {
-            Resistivity.Step1 r = Resistivity.of(system);
-            Resistivity.Apparent resistivity = r.apparent(model);
-            double apparent = r.apparent(measurement.ohms());
-            v = log(resistivity.value() / apparent);
-          }
+          double v = switch (model) {
+            case Model.Layer2DhModel.Relative _, Model.Layer3DhModel.Relative _ -> {
+              Resistivity.Step1 r = Resistivity.of(system);
+              Resistivity.Apparent resistivity = r.apparent(model);
+              double apparent = r.apparent(measurement.ohms());
+              yield log(resistivity.value() / apparent);
+            }
+            default -> 0.0;
+          };
           return Double.isFinite(v) ? v : Double.POSITIVE_INFINITY;
         };
       }
