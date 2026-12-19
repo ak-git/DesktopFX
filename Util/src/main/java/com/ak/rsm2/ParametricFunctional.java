@@ -73,8 +73,13 @@ public sealed interface ParametricFunctional {
       }
 
       protected final double regularization3(Model.Layer3Model model) {
-        return regularization(model.k1(), model.p().p1() * model.hStep()) +
-            regularization(model.k2(), model.p().pSum() * model.hStep());
+        if (model.p().p1() < model.p().p2mp1()) {
+          return regularization(model.k1(), model.p().p1() * model.hStep()) +
+              regularization(model.k2(), model.p().pSum() * model.hStep());
+        }
+        else {
+          return Double.POSITIVE_INFINITY;
+        }
       }
 
       protected final double misfit(Model model, TetrapolarMeasurement m, double dh) {
@@ -126,15 +131,8 @@ public sealed interface ParametricFunctional {
               switch (Objects.requireNonNull(layer)) {
                 case Model.Layer2Relative layer2Relative ->
                     misfit(layer2Relative, measurement(), measurement().hDiff());
-                case Model.Layer3RelativeDh layer3RelativeDh -> {
-                  Model.Layer3Relative relative = layer3RelativeDh.relative();
-                  if (relative.p().p1() < relative.p().p2mp1()) {
-                    yield misfit(layer3RelativeDh, measurement(), measurement().hDiff());
-                  }
-                  else {
-                    yield Double.POSITIVE_INFINITY;
-                  }
-                }
+                case Model.Layer3RelativeDh layer3RelativeDh ->
+                    misfit(layer3RelativeDh, measurement(), measurement().hDiff());
                 default -> throw new IllegalArgumentException("Unexpected value: " + layer);
               };
         }
@@ -188,16 +186,8 @@ public sealed interface ParametricFunctional {
         public ToDoubleFunction<Model> misfit() {
           return layer -> switch (Objects.requireNonNull(layer)) {
             case Model.Layer2DhModel relative -> misfit(relative, measurement(), relative.dh());
-            case Model.Layer3RelativeDh layer3RelativeDh -> {
-              Model.Layer3Relative relative = layer3RelativeDh.relative();
-              Model.P dp = layer3RelativeDh.dp();
-              if (relative.p().p1() < relative.p().p2mp1() && dp.p1() < dp.p2mp1()) {
-                yield misfit(layer3RelativeDh, measurement(), measurement().hDiffMax());
-              }
-              else {
-                yield Double.POSITIVE_INFINITY;
-              }
-            }
+            case Model.Layer3RelativeDh layer3RelativeDh ->
+                misfit(layer3RelativeDh, measurement(), measurement().hDiffMax());
             default -> throw new IllegalArgumentException("Unexpected value: " + layer);
           };
         }
@@ -209,8 +199,15 @@ public sealed interface ParametricFunctional {
               case Model.Layer2DhModel layer2Relative ->
                   regularization(layer2Relative.relative().k(), layer2Relative.relative().h()) +
                       Numbers.regularization(Math.abs(layer2Relative.dh()), 0, 2.0 * Math.abs(measurement().hDiffMax()));
-              case Model.Layer3RelativeDh(Model.Layer3Relative relative, Model.P dp) -> regularization3(relative) +
-                  Numbers.regularization(dp.pSum(), 0, 2.0 * Math.abs(measurement().hDiffMax()) / relative.hStep());
+              case Model.Layer3RelativeDh(Model.Layer3Relative relative, Model.P dp) -> {
+                if (dp.p1() < dp.p2mp1()) {
+                  yield regularization3(relative) +
+                      Numbers.regularization(dp.pSum(), 0, 2.0 * Math.abs(measurement().hDiffMax()) / relative.hStep());
+                }
+                else {
+                  yield Double.POSITIVE_INFINITY;
+                }
+              }
               default -> throw new IllegalArgumentException("Unexpected value: " + layer);
             };
           };

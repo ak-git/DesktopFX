@@ -160,15 +160,11 @@ public sealed interface Solver {
                   point[3] < 1 || point[3] > l3Ext.p().p2mp1()) {
                 return Double.POSITIVE_INFINITY;
               }
-              double p1 = point[2];
-              double p2mp1 = point[3];
               return fitness.apply(new Model.Layer3RelativeDh(
-                  new Model.Layer3Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(p1, p2mp1)), dp)).value();
+                  new Model.Layer3Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(point[2], point[3])), dp)).value();
             }, init, steps);
-            double optP1 = opt[2];
-            double optP2mp1 = opt[3];
             yield new Model.Layer3RelativeDh(
-                new Model.Layer3Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(optP1, optP2mp1)), dp);
+                new Model.Layer3Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(opt[2], opt[3])), dp);
           }
           default -> current.model;
         };
@@ -420,8 +416,9 @@ public sealed interface Solver {
                     m -> m.values().stream().limit(5).toList()
                 ));
 
-            LOGGER.atDebug().addKeyValue("topDistinctCandidates", topDistinctCandidates.size()).log(() ->
-                topDistinctCandidates.stream().map(s -> "{%s; %s}".formatted(s.fitness, geometryKey(s.model)))
+            LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates.size())
+                .addKeyValue("topFitness", topDistinctCandidates.getFirst().fitness)
+                .log(() -> topDistinctCandidates.stream().map(s -> geometryKey(s.model).toString())
                     .collect(Collectors.joining(Strings.SEMICOLON)));
 
             // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
