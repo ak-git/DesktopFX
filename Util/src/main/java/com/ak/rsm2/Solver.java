@@ -7,10 +7,7 @@ import com.ak.util.Strings;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.jenetics.*;
-import io.jenetics.engine.Engine;
-import io.jenetics.engine.EvolutionResult;
-import io.jenetics.engine.EvolutionStream;
-import io.jenetics.engine.InvertibleCodec;
+import io.jenetics.engine.*;
 import io.jenetics.util.ISeq;
 import org.apache.commons.math4.legacy.analysis.MultivariateFunction;
 import org.apache.commons.math4.legacy.analysis.interpolation.AkimaSplineInterpolator;
@@ -308,46 +305,46 @@ public sealed interface Solver {
               throw new IllegalArgumentException("Unexpected value: " + layer3Relative);
           case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative layer3Extremal, Model.P dpExtremal) ->
               InvertibleCodec.of(
-              () -> {
-                int nextP1 = ThreadLocalRandom.current().nextInt(1, layer3Extremal.p().p1() + 1);
-                int nextDP1 = ThreadLocalRandom.current().nextInt(0, dpExtremal.p1() + 1);
-                return Genotype.of(
-                    AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
-                        Math.min(layer3Extremal.k1().value(), 0), Math.max(0, layer3Extremal.k1().value()))),
-                    AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
-                        Math.min(layer3Extremal.k2().value(), 0), Math.max(0, layer3Extremal.k2().value()))),
-                    AnyChromosome.of(() -> nextP1),
-                    AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(nextP1, layer3Extremal.p().p2mp1() + 1)),
-                    AnyChromosome.of(() -> nextDP1),
-                    AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(nextDP1, dpExtremal.p2mp1() + 1))
-                );
-              },
-              chromosomes -> {
-                Model.Layer3Model.Relative layer3Relative = new Model.Layer3Model.Relative(
-                    K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
-                    K.of(round3(chromosomes.get(1).gene().allele().doubleValue())),
-                    layer3Extremal.hStep(),
-                    new Model.P(chromosomes.get(2).gene().allele().intValue(), chromosomes.get(3).gene().allele().intValue())
-                );
-                int dp1 = chromosomes.get(4).gene().allele().intValue();
-                int dp2mp1 = chromosomes.get(5).gene().allele().intValue();
-                return new Model.Layer3DhModel.Relative(layer3Relative, new Model.P(dp1, dp2mp1));
-              },
-              model -> {
-                if (model instanceof Model.Layer3DhModel.Relative(Model.Layer3Model.Relative layer3, Model.P dp)) {
-                  return Genotype.of(
-                      AnyChromosome.of(() -> layer3.k1().value()),
-                      AnyChromosome.of(() -> layer3.k2().value()),
-                      AnyChromosome.of(() -> layer3.p().p1()),
-                      AnyChromosome.of(() -> layer3.p().p2mp1()),
-                      AnyChromosome.of(dp::p1),
-                      AnyChromosome.of(dp::p2mp1)
-                  );
-                }
-                else {
-                  throw new IllegalArgumentException("Unexpected value: " + model);
-                }
-              });
+                  () -> {
+                    int nextP1 = ThreadLocalRandom.current().nextInt(1, layer3Extremal.p().p1() + 1);
+                    int nextDP1 = ThreadLocalRandom.current().nextInt(0, dpExtremal.p1() + 1);
+                    return Genotype.of(
+                        AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
+                            Math.min(layer3Extremal.k1().value(), 0), Math.max(0, layer3Extremal.k1().value()))),
+                        AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
+                            Math.min(layer3Extremal.k2().value(), 0), Math.max(0, layer3Extremal.k2().value()))),
+                        AnyChromosome.of(() -> nextP1),
+                        AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(nextP1, layer3Extremal.p().p2mp1() + 1)),
+                        AnyChromosome.of(() -> nextDP1),
+                        AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(nextDP1, dpExtremal.p2mp1() + 1))
+                    );
+                  },
+                  chromosomes -> {
+                    Model.Layer3Model.Relative layer3Relative = new Model.Layer3Model.Relative(
+                        K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
+                        K.of(round3(chromosomes.get(1).gene().allele().doubleValue())),
+                        layer3Extremal.hStep(),
+                        new Model.P(chromosomes.get(2).gene().allele().intValue(), chromosomes.get(3).gene().allele().intValue())
+                    );
+                    int dp1 = chromosomes.get(4).gene().allele().intValue();
+                    int dp2mp1 = chromosomes.get(5).gene().allele().intValue();
+                    return new Model.Layer3DhModel.Relative(layer3Relative, new Model.P(dp1, dp2mp1));
+                  },
+                  model -> {
+                    if (model instanceof Model.Layer3DhModel.Relative(Model.Layer3Model.Relative layer3, Model.P dp)) {
+                      return Genotype.of(
+                          AnyChromosome.of(() -> layer3.k1().value()),
+                          AnyChromosome.of(() -> layer3.k2().value()),
+                          AnyChromosome.of(() -> layer3.p().p1()),
+                          AnyChromosome.of(() -> layer3.p().p2mp1()),
+                          AnyChromosome.of(dp::p1),
+                          AnyChromosome.of(dp::p2mp1)
+                      );
+                    }
+                    else {
+                      throw new IllegalArgumentException("Unexpected value: " + model);
+                    }
+                  });
           default -> throw new IllegalStateException("Unexpected value: " + origin);
         };
       }
@@ -393,49 +390,15 @@ public sealed interface Solver {
                 .alterers(new Mutator<>(mutationRate), new UniformCrossover<>(0.6))
                 .build();
 
-            EvolutionStream<AnyGene<Number>, Double> stream;
-            if (evolutionState == null) {
-              stream = resetPopulation == null ? engine.stream() : engine.stream(resetPopulation);
-            }
-            else {
-              stream = engine.stream(evolutionState.population(), evolutionState.generation());
-            }
             // 1. Популяция крутится естественным путем (Дарвинизм)
-            evolutionState = stream.limit(1 << 6).collect(EvolutionResult.toBestEvolutionResult());
+            evolutionState = createEvolutionStream(engine, evolutionState).limit(1 << 6)
+                .collect(EvolutionResult.toBestEvolutionResult());
 
             // 2. Отбираем топ-5 уникальных геометрий только для внешней проверки
-            List<Solution> topDistinctCandidates = evolutionState.population().stream()
-                .map(p -> {
-                  Model m = modelFactory.decode(p.genotype());
-                  return new Solution(alpha, fitness.apply(m), m);
-                })
-                .filter(s -> Double.isFinite(s.fitness.value()))
-                .sorted(Comparator.comparingDouble(s -> s.fitness.value()))
-                .collect(Collectors.collectingAndThen(
-                    Collectors.toMap(
-                        s -> geometryKey(s.model),
-                        Function.identity(),
-                        (s1, _) -> s1,
-                        LinkedHashMap::new
-                    ),
-                    m -> m.values().stream().limit(5).toList()
-                ));
-
-            LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates.size())
-                .addKeyValue("topFitness", topDistinctCandidates.getFirst().fitness)
-                .log(() -> topDistinctCandidates.stream().map(s -> geometryKey(s.model).toString())
-                    .collect(Collectors.joining(Strings.SEMICOLON)));
+            List<Solution> topDistinctCandidates = selectTopDistinctCandidates(evolutionState, alpha, fitness);
 
             // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
-            for (Solution candidate : topDistinctCandidates) {
-              if (candidate.fitness.value() < bestSolution.fitness.value()) {
-                bestSolution = candidate;
-              }
-              Solution refined = refiner.apply(candidate);
-              if (refined.fitness.value() < bestSolution.fitness.value()) {
-                bestSolution = refined;
-              }
-            }
+            bestSolution = refineCandidates(topDistinctCandidates, bestSolution, refiner);
 
             if (previousEpochFitness - bestSolution.fitness.value() < STOP_FITNESS) {
               stagnantEpochs++;
@@ -459,26 +422,79 @@ public sealed interface Solver {
             minMisfit = bestSolution.fitness().misfit();
             minMisfitModel = bestSolution.model();
           }
-          Phenotype<AnyGene<Number>, Double> refinedPhenotype = Phenotype.of(modelFactory.encode(bestSolution.model()), 0);
-          var survivors = Stream.concat(
-                  Stream.generate(() -> refinedPhenotype).limit(eliteSize),
-                  Objects.requireNonNull(evolutionState).population().stream()
-                      .map(p -> Phenotype.<AnyGene<Number>, Double>of(p.genotype(), 0))
-                      .distinct()
-                      .limit(eliteSize)
-              )
-              .toList();
-
-          resetPopulation = Stream.concat(
-                  survivors.stream(),
-                  Stream.generate(() -> Phenotype.<AnyGene<Number>, Double>of(modelFactory.encoding().newInstance(), 0))
-              )
-              .limit(size)
-              .collect(ISeq.toISeq());
+          updateResetPopulation(bestSolution, Objects.requireNonNull(evolutionState));
 
           LOGGER.atInfo().log(bestSolution::toString);
           return bestSolution;
         }
+      }
+
+      private EvolutionStream<AnyGene<Number>, Double> createEvolutionStream(EvolutionStreamable<AnyGene<Number>, Double> engine,
+                                                                             @Nullable EvolutionResult<AnyGene<Number>, Double> evolutionState) {
+        if (evolutionState != null) {
+          return engine.stream(evolutionState.population(), evolutionState.generation());
+        }
+        return resetPopulation == null ? engine.stream() : engine.stream(resetPopulation);
+      }
+
+      private List<Solution> selectTopDistinctCandidates(EvolutionResult<AnyGene<Number>, Double> evolutionState,
+                                                         FitnessProvider.Alpha alpha,
+                                                         Function<Model, FitnessProvider.Fitness> fitness) {
+        List<Solution> topDistinctCandidates = evolutionState.population().stream()
+            .map(p -> {
+              Model m = modelFactory.decode(p.genotype());
+              return new Solution(alpha, fitness.apply(m), m);
+            })
+            .filter(s -> Double.isFinite(s.fitness.value()))
+            .sorted(Comparator.comparingDouble(s -> s.fitness.value()))
+            .collect(Collectors.collectingAndThen(
+                Collectors.toMap(
+                    s -> geometryKey(s.model),
+                    Function.identity(),
+                    (s1, _) -> s1,
+                    LinkedHashMap::new
+                ),
+                m -> m.values().stream().limit(5).toList()
+            ));
+
+        LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates::size)
+            .addKeyValue("topFitness", topDistinctCandidates.getFirst().fitness)
+            .log(
+                () -> topDistinctCandidates.stream().map(s -> geometryKey(s.model).toString())
+                    .collect(Collectors.joining(Strings.SEMICOLON))
+            );
+        return topDistinctCandidates;
+      }
+
+      private static Solution refineCandidates(Iterable<Solution> candidates, Solution currentBest, NelderMeadRefiner refiner) {
+        Solution bestSolution = currentBest;
+        for (Solution candidate : candidates) {
+          if (candidate.fitness.value() < bestSolution.fitness.value()) {
+            bestSolution = candidate;
+          }
+          Solution refined = refiner.apply(candidate);
+          if (refined.fitness.value() < bestSolution.fitness.value()) {
+            bestSolution = refined;
+          }
+        }
+        return bestSolution;
+      }
+
+      private void updateResetPopulation(Solution bestSolution, EvolutionResult<AnyGene<Number>, Double> evolutionState) {
+        Phenotype<AnyGene<Number>, Double> refinedPhenotype = Phenotype.of(modelFactory.encode(bestSolution.model()), 0);
+        var survivors = Stream.concat(
+            Stream.generate(() -> refinedPhenotype).limit(eliteSize),
+            evolutionState.population().stream()
+                .map(p -> Phenotype.<AnyGene<Number>, Double>of(p.genotype(), 0))
+                .distinct()
+                .limit(eliteSize)
+        );
+
+        resetPopulation = Stream.concat(
+                survivors,
+                Stream.generate(() -> Phenotype.<AnyGene<Number>, Double>of(modelFactory.encoding().newInstance(), 0))
+            )
+            .limit(size).collect(ISeq.toISeq());
       }
 
       private Solution solve(double alpha) {
