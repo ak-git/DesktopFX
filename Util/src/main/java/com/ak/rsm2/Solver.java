@@ -102,7 +102,9 @@ public sealed interface Solver {
       @Override
       public Solution apply(Solution current) {
         Model model = switch (current.model) {
-          case Model.Layer2Relative(K k, double h) when origin instanceof Model.Layer2Relative(K kExt, double hExt) -> {
+          case Model.Layer2Model.Relative(K k, double h) when origin instanceof Model.Layer2Model.Relative(
+              K kExt, double hExt
+          ) -> {
             double kMin = Math.min(kExt.value(), 0);
             double kMax = Math.max(0, kExt.value());
             double[] init = {k.value(), h};
@@ -114,12 +116,12 @@ public sealed interface Solver {
               if (point[0] < kMin || point[0] > kMax || point[1] < 0 || point[1] > hExt) {
                 return Double.POSITIVE_INFINITY;
               }
-              return fitness.apply(new Model.Layer2Relative(K.of(point[0]), point[1])).value();
+              return fitness.apply(new Model.Layer2Model.Relative(K.of(point[0]), point[1])).value();
             }, init, steps);
-            yield new Model.Layer2Relative(K.of(opt[0]), opt[1]);
+            yield new Model.Layer2Model.Relative(K.of(opt[0]), opt[1]);
           }
-          case Model.Layer2RelativeDh(Model.Layer2Relative(K k, double h), double dh)
-              when origin instanceof Model.Layer2RelativeDh(Model.Layer2Model l2Ext, double dhExt) -> {
+          case Model.Layer2DhModel.Relative(Model.Layer2Model.Relative(K k, double h), double dh)
+              when origin instanceof Model.Layer2DhModel.Relative(Model.Layer2Model l2Ext, double dhExt) -> {
             double kMin = Math.min(l2Ext.k().value(), 0);
             double kMax = Math.max(0, l2Ext.k().value());
             double dhMin = Math.min(dhExt, 0);
@@ -136,12 +138,12 @@ public sealed interface Solver {
                   point[2] < dhMin || point[2] > dhMax) {
                 return Double.POSITIVE_INFINITY;
               }
-              return fitness.apply(new Model.Layer2RelativeDh(K.of(point[0]), point[1], point[2])).value();
+              return fitness.apply(new Model.Layer2DhModel.Relative(K.of(point[0]), point[1], point[2])).value();
             }, init, steps);
-            yield new Model.Layer2RelativeDh(K.of(opt[0]), opt[1], opt[2]);
+            yield new Model.Layer2DhModel.Relative(K.of(opt[0]), opt[1], opt[2]);
           }
-          case Model.Layer3RelativeDh(Model.Layer3Relative(K k1, K k2, double hStep, Model.P p), Model.P dp)
-              when origin instanceof Model.Layer3RelativeDh(Model.Layer3Relative l3Ext, _) -> {
+          case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative(K k1, K k2, double hStep, Model.P p), Model.P dp)
+              when origin instanceof Model.Layer3DhModel.Relative(Model.Layer3Model.Relative l3Ext, _) -> {
             double k1Min = Math.min(l3Ext.k1().value(), 0);
             double k1Max = Math.max(0, l3Ext.k1().value());
             double k2Min = Math.min(l3Ext.k2().value(), 0);
@@ -160,11 +162,11 @@ public sealed interface Solver {
                   point[3] < 1 || point[3] > l3Ext.p().p2mp1()) {
                 return Double.POSITIVE_INFINITY;
               }
-              return fitness.apply(new Model.Layer3RelativeDh(
-                  new Model.Layer3Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(point[2], point[3])), dp)).value();
+              return fitness.apply(new Model.Layer3DhModel.Relative(
+                  new Model.Layer3Model.Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(point[2], point[3])), dp)).value();
             }, init, steps);
-            yield new Model.Layer3RelativeDh(
-                new Model.Layer3Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(opt[2], opt[3])), dp);
+            yield new Model.Layer3DhModel.Relative(
+                new Model.Layer3Model.Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(opt[2], opt[3])), dp);
           }
           default -> current.model;
         };
@@ -258,17 +260,17 @@ public sealed interface Solver {
         parentSize = Math.max(2, (int) (StrictMath.log(size) / StrictMath.log(2.0)) - 5);
         offspringSize = Math.max(2, (int) Math.floor(parentSize * 0.6) + 1);
         modelFactory = switch (origin) {
-          case Model.Layer2Relative(K kExtremal, double hExtremal) -> InvertibleCodec.of(
+          case Model.Layer2Model.Relative(K kExtremal, double hExtremal) -> InvertibleCodec.of(
               () -> Genotype.of(
                   AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(Math.min(kExtremal.value(), 0), Math.max(0, kExtremal.value()))),
                   AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(0, hExtremal))
               ),
-              chromosomes -> new Model.Layer2Relative(
+              chromosomes -> new Model.Layer2Model.Relative(
                   K.of(chromosomes.get(0).gene().allele().doubleValue()),
                   round6(chromosomes.get(1).gene().allele().doubleValue())
               ),
               model -> {
-                if (model instanceof Model.Layer2Relative(K k, double h)) {
+                if (model instanceof Model.Layer2Model.Relative(K k, double h)) {
                   return Genotype.of(AnyChromosome.of(k::value), AnyChromosome.of(() -> h));
                 }
                 else {
@@ -276,20 +278,22 @@ public sealed interface Solver {
                 }
               }
           );
-          case Model.Layer2RelativeDh(Model.Layer2Model layer2Extremal, double dhExtremal) -> InvertibleCodec.of(
+          case Model.Layer2DhModel.Relative(Model.Layer2Model layer2Extremal, double dhExtremal) -> InvertibleCodec.of(
               () -> Genotype.of(
                   AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
                       Math.min(layer2Extremal.k().value(), 0), Math.max(0, layer2Extremal.k().value()))),
                   AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(0, layer2Extremal.h())),
                   AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(Math.min(dhExtremal, 0), Math.max(0, dhExtremal)))
               ),
-              chromosomes -> new Model.Layer2RelativeDh(
+              chromosomes -> new Model.Layer2DhModel.Relative(
                   K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
                   round6(chromosomes.get(1).gene().allele().doubleValue()),
                   round6(chromosomes.get(2).gene().allele().doubleValue())
               ),
               model -> {
-                if (model instanceof Model.Layer2RelativeDh(Model.Layer2Relative layer2Relative, double dh)) {
+                if (model instanceof Model.Layer2DhModel.Relative(
+                    Model.Layer2Model.Relative layer2Relative, double dh
+                )) {
                   return Genotype.of(
                       AnyChromosome.of(() -> layer2Relative.k().value()),
                       AnyChromosome.of(layer2Relative::h),
@@ -300,9 +304,10 @@ public sealed interface Solver {
                   throw new IllegalArgumentException("Unexpected value: " + model);
                 }
               });
-          case Model.Layer3Relative layer3Relative ->
+          case Model.Layer3Model.Relative layer3Relative ->
               throw new IllegalArgumentException("Unexpected value: " + layer3Relative);
-          case Model.Layer3RelativeDh(Model.Layer3Relative layer3Extremal, Model.P dpExtremal) -> InvertibleCodec.of(
+          case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative layer3Extremal, Model.P dpExtremal) ->
+              InvertibleCodec.of(
               () -> {
                 int nextP1 = ThreadLocalRandom.current().nextInt(1, layer3Extremal.p().p1() + 1);
                 int nextDP1 = ThreadLocalRandom.current().nextInt(0, dpExtremal.p1() + 1);
@@ -318,7 +323,7 @@ public sealed interface Solver {
                 );
               },
               chromosomes -> {
-                Model.Layer3Relative layer3Relative = new Model.Layer3Relative(
+                Model.Layer3Model.Relative layer3Relative = new Model.Layer3Model.Relative(
                     K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
                     K.of(round3(chromosomes.get(1).gene().allele().doubleValue())),
                     layer3Extremal.hStep(),
@@ -326,10 +331,10 @@ public sealed interface Solver {
                 );
                 int dp1 = chromosomes.get(4).gene().allele().intValue();
                 int dp2mp1 = chromosomes.get(5).gene().allele().intValue();
-                return new Model.Layer3RelativeDh(layer3Relative, new Model.P(dp1, dp2mp1));
+                return new Model.Layer3DhModel.Relative(layer3Relative, new Model.P(dp1, dp2mp1));
               },
               model -> {
-                if (model instanceof Model.Layer3RelativeDh(Model.Layer3Relative layer3, Model.P dp)) {
+                if (model instanceof Model.Layer3DhModel.Relative(Model.Layer3Model.Relative layer3, Model.P dp)) {
                   return Genotype.of(
                       AnyChromosome.of(() -> layer3.k1().value()),
                       AnyChromosome.of(() -> layer3.k2().value()),
@@ -356,7 +361,7 @@ public sealed interface Solver {
       }
 
       private static Object geometryKey(Model model) {
-        if (model instanceof Model.Layer3RelativeDh(_, Model.P dp)) {
+        if (model instanceof Model.Layer3DhModel.Relative(_, Model.P dp)) {
           return dp;
         }
         return model;

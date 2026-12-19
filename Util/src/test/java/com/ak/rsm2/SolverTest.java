@@ -43,7 +43,7 @@ class SolverTest {
           .system5x3(m -> m.ohms(r2).thenOhms(r2After).hDiff(hDiffMilli, Metrics.Length.MILLI))
           .origin(systems -> {
             double hMax = systems.mapToDouble(inexact -> inexact.hMax(K.PLUS_ONE)).min().orElseThrow();
-            return new Model.Layer2Relative(K.PLUS_ONE, hMax);
+            return new Model.Layer2Model.Relative(K.PLUS_ONE, hMax);
           })
           .build().solve();
       LOGGER.atWarn().log(solution::toString);
@@ -70,7 +70,7 @@ class SolverTest {
           .system5x3(m -> m.ohms(r2).thenOhms(r2After).hDiffMax(hDiffMilli, Metrics.Length.MILLI))
           .origin(systems -> {
             double hMax = systems.mapToDouble(inexact -> inexact.hMax(K.PLUS_ONE)).min().orElseThrow();
-            return new Model.Layer2RelativeDh(new Model.Layer2Relative(K.PLUS_ONE, hMax), Metrics.Length.MILLI.toSI(hDiffMilli));
+            return new Model.Layer2DhModel.Relative(new Model.Layer2Model.Relative(K.PLUS_ONE, hMax), Metrics.Length.MILLI.toSI(hDiffMilli));
           })
           .build().solve();
       LOGGER.atWarn().log(solution::toString);
@@ -101,7 +101,7 @@ class SolverTest {
           .system5x3(m -> m.ohms(r2).thenOhms(r2 + r2Diff).hDiff(hDiffMilli, Metrics.Length.MILLI))
           .origin(systems -> {
             double hMax = systems.mapToDouble(inexact -> inexact.hMax(K.PLUS_ONE)).min().orElseThrow();
-            return new Model.Layer2Relative(K.MINUS_ONE, hMax);
+            return new Model.Layer2Model.Relative(K.MINUS_ONE, hMax);
           })
           .build().solve();
       LOGGER.atWarn().log(solution::toString);
@@ -129,7 +129,7 @@ class SolverTest {
           .system5x3(m -> m.ohms(r2).thenOhms(r2 + r2Diff).hDiffMax(hDiffMilli, Metrics.Length.MILLI))
           .origin(systems -> {
             double hMax = systems.mapToDouble(inexact -> inexact.hMax(K.PLUS_ONE)).min().orElseThrow();
-            return new Model.Layer2RelativeDh(new Model.Layer2Relative(K.MINUS_ONE, hMax), Metrics.Length.MILLI.toSI(hDiffMilli));
+            return new Model.Layer2DhModel.Relative(new Model.Layer2Model.Relative(K.MINUS_ONE, hMax), Metrics.Length.MILLI.toSI(hDiffMilli));
           })
           .build().solve();
       LOGGER.atWarn().log(solution::toString);
@@ -173,7 +173,7 @@ class SolverTest {
           .system5x3(m -> m.ohms(r2).thenOhms(r2 + r2Diff).hDiff(hDiffMilli, Metrics.Length.MILLI))
           .origin(systems -> {
             double hMax = systems.mapToDouble(inexact -> inexact.hMax(K.PLUS_ONE)).min().orElseThrow();
-            return new Model.Layer2Relative(K.MINUS_ONE, hMax);
+            return new Model.Layer2Model.Relative(K.MINUS_ONE, hMax);
           })
           .build().solve();
       LOGGER.atWarn().log(solution::toString);
@@ -222,7 +222,7 @@ class SolverTest {
           .system5x3(m -> m.ohms(r2).thenOhms(r2 + r2Diff).hDiffMax(hDiffMilli, Metrics.Length.MILLI))
           .origin(systems -> {
             double hMax = systems.mapToDouble(inexact -> inexact.hMax(K.PLUS_ONE)).min().orElseThrow();
-            return new Model.Layer2RelativeDh(new Model.Layer2Relative(K.MINUS_ONE, hMax), Metrics.Length.MILLI.toSI(hDiffMilli));
+            return new Model.Layer2DhModel.Relative(new Model.Layer2Model.Relative(K.MINUS_ONE, hMax), Metrics.Length.MILLI.toSI(hDiffMilli));
           })
           .build().solve();
       LOGGER.atWarn().log(solution::toString);
@@ -246,7 +246,7 @@ class SolverTest {
           .system5x3(m -> m.ohms(r2).thenOhms(r2 + r2Diff).hDiffZero(hDiffMilli, Metrics.Length.MILLI))
           .origin(systems -> {
             double hMax = systems.mapToDouble(inexact -> inexact.hMax(K.PLUS_ONE)).min().orElseThrow();
-            return new Model.Layer2RelativeDh(new Model.Layer2Relative(K.MINUS_ONE, hMax), Metrics.Length.MILLI.toSI(hDiffMilli));
+            return new Model.Layer2DhModel.Relative(new Model.Layer2Model.Relative(K.MINUS_ONE, hMax), Metrics.Length.MILLI.toSI(hDiffMilli));
           })
           .build().solve();
       LOGGER.atWarn().log(solution::toString);
@@ -284,8 +284,8 @@ class SolverTest {
                 );
             double hStep = Metrics.Length.MILLI.toSI(0.002);
             int p1 = BigDecimal.valueOf(Metrics.Length.MILLI.toSI(hDiff / 2.0) / hStep).setScale(0, RoundingMode.DOWN).intValue();
-            return new Model.Layer3RelativeDh(
-                new Model.Layer3Relative(K.PLUS_ONE, K.MINUS_ONE, hStep, new Model.P(Metrics.Length.MILLI.toSI(2.5) / hStep, Metrics.Length.MILLI.toSI(4.0) / hStep)),
+            return new Model.Layer3DhModel.Relative(
+                new Model.Layer3Model.Relative(K.PLUS_ONE, K.MINUS_ONE, hStep, new Model.P(Metrics.Length.MILLI.toSI(2.5) / hStep, Metrics.Length.MILLI.toSI(4.0) / hStep)),
                 new Model.P(p1, Metrics.Length.MILLI.toSI(hDiff) / hStep - p1)
                 );
               }
@@ -328,7 +328,8 @@ class SolverTest {
 
             double hStep = Metrics.Length.MILLI.toSI(0.005);
                 int dp2 = Numbers.toInt(Metrics.Length.MILLI.toSI(hDiff) / hStep);
-                return new Model.Layer3RelativeDh(new Model.Layer3Relative(K.PLUS_ONE, K.MINUS_ONE,
+            return new Model.Layer3DhModel.Relative(
+                new Model.Layer3Model.Relative(K.PLUS_ONE, K.MINUS_ONE,
                     hStep, new Model.P(
                     Metrics.Length.MILLI.toSI(2.0) / hStep,
                     Metrics.Length.MILLI.toSI(3.0) / hStep

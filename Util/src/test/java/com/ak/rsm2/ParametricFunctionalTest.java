@@ -55,10 +55,10 @@ class ParametricFunctionalTest {
 
       Assertions.assertAll(parametricFunctional.toString(),
           () -> assertThat(parametricFunctional.misfit()
-              .applyAsDouble(new Model.Layer2Relative(K.PLUS_ONE, units.toSI(expectedH))))
+              .applyAsDouble(new Model.Layer2Model.Relative(K.PLUS_ONE, units.toSI(expectedH))))
               .isNotNegative().isCloseTo(0.0, byLessThan(0.01)),
           () -> assertThatIllegalArgumentException().isThrownBy(() -> parametricFunctional.misfit()
-              .applyAsDouble(new Model.Layer2RelativeDh(K.PLUS_ONE, units.toSI(expectedH), units.toSI(hDiff))))
+              .applyAsDouble(new Model.Layer2DhModel.Relative(K.PLUS_ONE, units.toSI(expectedH), units.toSI(hDiff))))
       );
     }
 
@@ -73,9 +73,9 @@ class ParametricFunctionalTest {
           .measurements(m -> m.ohms(rBefore).thenOhms(rAfter).hDiff(hDiff, units))
           .build();
       Assertions.assertAll(parametricFunctional.toString(),
-          () -> assertThat(parametricFunctional.misfit().applyAsDouble(new Model.Layer2Relative(K.PLUS_ONE, units.toSI(expectedH))))
+          () -> assertThat(parametricFunctional.misfit().applyAsDouble(new Model.Layer2Model.Relative(K.PLUS_ONE, units.toSI(expectedH))))
               .isInfinite(),
-          () -> assertThat(parametricFunctional.misfit().applyAsDouble(new Model.Layer2Relative(K.MINUS_ONE, units.toSI(expectedH))))
+          () -> assertThat(parametricFunctional.misfit().applyAsDouble(new Model.Layer2Model.Relative(K.MINUS_ONE, units.toSI(expectedH))))
               .isPositive()
       );
     }
@@ -94,16 +94,16 @@ class ParametricFunctionalTest {
       ElectrodeSystem.Inexact inexact = ElectrodeSystem.builder(units).tetrapolar(sPU, lCC).absError(0.1).build();
       ToDoubleFunction<Model> regularization = parametricFunctional.regularization(ParametricFunctional.Regularization.ZERO_MAX_LOG);
       Assertions.assertAll(parametricFunctional.toString(),
-          () -> assertThat(regularization.applyAsDouble(new Model.Layer2Relative(K.PLUS_ONE, inexact.hMax(K.PLUS_ONE)))).isInfinite(),
-          () -> assertThat(regularization.applyAsDouble(new Model.Layer2Relative(K.PLUS_ONE, inexact.hMax(K.PLUS_ONE) / 2.0)))
+          () -> assertThat(regularization.applyAsDouble(new Model.Layer2Model.Relative(K.PLUS_ONE, inexact.hMax(K.PLUS_ONE)))).isInfinite(),
+          () -> assertThat(regularization.applyAsDouble(new Model.Layer2Model.Relative(K.PLUS_ONE, inexact.hMax(K.PLUS_ONE) / 2.0)))
               .isPositive().isLessThan(0.7),
-          () -> assertThat(regularization.applyAsDouble(new Model.Layer2Relative(K.PLUS_ONE, inexact.hMin(K.PLUS_ONE)))).isInfinite(),
+          () -> assertThat(regularization.applyAsDouble(new Model.Layer2Model.Relative(K.PLUS_ONE, inexact.hMin(K.PLUS_ONE)))).isInfinite(),
           () -> {
             K k = K.of(0.5);
-            assertThat(regularization.applyAsDouble(new Model.Layer2Relative(k, Math.sqrt(inexact.hMax(k) * inexact.hMin(k))))).isZero();
+            assertThat(regularization.applyAsDouble(new Model.Layer2Model.Relative(k, Math.sqrt(inexact.hMax(k) * inexact.hMin(k))))).isZero();
           },
           () -> assertThatIllegalArgumentException().isThrownBy(
-              () -> regularization.applyAsDouble(new Model.Layer2RelativeDh(K.PLUS_ONE, 0.0, units.toSI(hDiff))))
+              () -> regularization.applyAsDouble(new Model.Layer2DhModel.Relative(K.PLUS_ONE, 0.0, units.toSI(hDiff))))
       );
     }
   }
@@ -148,21 +148,21 @@ class ParametricFunctionalTest {
 
       Assertions.assertAll(parametricFunctional.toString(),
           () -> assertThatIllegalArgumentException().isThrownBy(() -> parametricFunctional.misfit()
-              .applyAsDouble(new Model.Layer2Relative(K.PLUS_ONE, units.toSI(expectedH)))),
+              .applyAsDouble(new Model.Layer2Model.Relative(K.PLUS_ONE, units.toSI(expectedH)))),
           () -> assertThat(parametricFunctional.misfit()
-              .applyAsDouble(new Model.Layer2RelativeDh(K.PLUS_ONE, units.toSI(expectedH), units.toSI(hDiff))))
+              .applyAsDouble(new Model.Layer2DhModel.Relative(K.PLUS_ONE, units.toSI(expectedH), units.toSI(hDiff))))
               .isNotNegative().isCloseTo(0.0, byLessThan(0.01)),
           () -> {
             double hStep = units.toSI(0.1);
             assertThatIllegalArgumentException().isThrownBy(() -> parametricFunctional.misfit()
-                .applyAsDouble(new Model.Layer3Relative(K.PLUS_ONE, K.ZERO, hStep,
+                .applyAsDouble(new Model.Layer3Model.Relative(K.PLUS_ONE, K.ZERO, hStep,
                     new Model.P(units.toSI(expectedH) / hStep, units.toSI(expectedH) / hStep))));
           },
           () -> {
             double hStep = units.toSI(0.01);
             assertThat(parametricFunctional.misfit()
                 .applyAsDouble(
-                    new Model.Layer3RelativeDh(new Model.Layer3Relative(K.ZERO, K.PLUS_ONE, hStep,
+                    new Model.Layer3DhModel.Relative(new Model.Layer3Model.Relative(K.ZERO, K.PLUS_ONE, hStep,
                         new Model.P(0, units.toSI(expectedH) / hStep)),
                         new Model.P(0, units.toSI(hDiff) / hStep))))
                 .isNotNegative().isCloseTo(0.0, byLessThan(0.01));
@@ -182,10 +182,10 @@ class ParametricFunctionalTest {
           .build();
       Assertions.assertAll(parametricFunctional.toString(),
           () -> assertThat(parametricFunctional.misfit()
-              .applyAsDouble(new Model.Layer2RelativeDh(K.PLUS_ONE, units.toSI(expectedH), hDiff)))
+              .applyAsDouble(new Model.Layer2DhModel.Relative(K.PLUS_ONE, units.toSI(expectedH), hDiff)))
               .isInfinite(),
           () -> assertThat(parametricFunctional.misfit()
-              .applyAsDouble(new Model.Layer2RelativeDh(K.MINUS_ONE, units.toSI(expectedH), hDiff)))
+              .applyAsDouble(new Model.Layer2DhModel.Relative(K.MINUS_ONE, units.toSI(expectedH), hDiff)))
               .isPositive()
       );
     }
@@ -204,21 +204,21 @@ class ParametricFunctionalTest {
       ElectrodeSystem.Inexact inexact = ElectrodeSystem.builder(units).tetrapolar(sPU, lCC).absError(0.1).build();
       ToDoubleFunction<Model> regularization = parametricFunctional.regularization(ParametricFunctional.Regularization.ZERO_MAX_LOG);
       Assertions.assertAll(parametricFunctional.toString(),
-          () -> assertThatIllegalArgumentException().isThrownBy(() -> regularization.applyAsDouble(new Model.Layer2Relative(K.PLUS_ONE, inexact.hMax(K.PLUS_ONE)))),
-          () -> assertThat(regularization.applyAsDouble(new Model.Layer2RelativeDh(K.PLUS_ONE, inexact.hMax(K.PLUS_ONE), units.toSI(hDiff)))).isInfinite(),
-          () -> assertThat(regularization.applyAsDouble(new Model.Layer2RelativeDh(K.PLUS_ONE, inexact.hMax(K.PLUS_ONE) / 2.0, units.toSI(hDiff))))
+          () -> assertThatIllegalArgumentException().isThrownBy(() -> regularization.applyAsDouble(new Model.Layer2Model.Relative(K.PLUS_ONE, inexact.hMax(K.PLUS_ONE)))),
+          () -> assertThat(regularization.applyAsDouble(new Model.Layer2DhModel.Relative(K.PLUS_ONE, inexact.hMax(K.PLUS_ONE), units.toSI(hDiff)))).isInfinite(),
+          () -> assertThat(regularization.applyAsDouble(new Model.Layer2DhModel.Relative(K.PLUS_ONE, inexact.hMax(K.PLUS_ONE) / 2.0, units.toSI(hDiff))))
               .isPositive().isLessThan(0.7),
-          () -> assertThat(regularization.applyAsDouble(new Model.Layer2RelativeDh(K.PLUS_ONE, inexact.hMin(K.PLUS_ONE), units.toSI(hDiff)))).isInfinite(),
+          () -> assertThat(regularization.applyAsDouble(new Model.Layer2DhModel.Relative(K.PLUS_ONE, inexact.hMin(K.PLUS_ONE), units.toSI(hDiff)))).isInfinite(),
           () -> {
             K k = K.of(0.5);
-            assertThat(regularization.applyAsDouble(new Model.Layer2RelativeDh(k, Math.sqrt(inexact.hMax(k) * inexact.hMin(k)), units.toSI(hDiff))))
+            assertThat(regularization.applyAsDouble(new Model.Layer2DhModel.Relative(k, Math.sqrt(inexact.hMax(k) * inexact.hMin(k)), units.toSI(hDiff))))
                 .isZero();
           },
           () -> {
             double hStep = units.toSI(0.01);
             K k = K.of(0.5);
-            assertThat(regularization.applyAsDouble(new Model.Layer3RelativeDh(
-                new Model.Layer3Relative(k, k, hStep, new Model.P(Math.sqrt(inexact.hMax(k) * inexact.hMin(k)) / hStep / 2.0 - 1, Math.sqrt(inexact.hMax(k) * inexact.hMin(k)) / hStep / 2.0)),
+            assertThat(regularization.applyAsDouble(new Model.Layer3DhModel.Relative(
+                new Model.Layer3Model.Relative(k, k, hStep, new Model.P(Math.sqrt(inexact.hMax(k) * inexact.hMin(k)) / hStep / 2.0 - 1, Math.sqrt(inexact.hMax(k) * inexact.hMin(k)) / hStep / 2.0)),
                 new Model.P(units.toSI(hDiff) / hStep / 2.0 - 1, units.toSI(hDiff) / hStep / 2.0)
             ))).isPositive().isLessThan(0.1);
           }
@@ -245,8 +245,8 @@ class ParametricFunctionalTest {
 
       Assertions.assertAll(parametricFunctional.toString(),
           () -> assertThat(parametricFunctional.misfit()
-              .applyAsDouble(new Model.Layer3RelativeDh(
-                  new Model.Layer3Relative(K.of(2.0, 8.0), K.of(8.0, 4.0), units.toSI(hStep), new Model.P(100, 200)),
+              .applyAsDouble(new Model.Layer3DhModel.Relative(
+                  new Model.Layer3Model.Relative(K.of(2.0, 8.0), K.of(8.0, 4.0), units.toSI(hStep), new Model.P(100, 200)),
                   new Model.P(hDiffMax1 / hStep * 4 / 18, hDiffMax1 / hStep * 14 / 18)
                   )
               )).isNotNegative().isCloseTo(0.4, byLessThan(0.01))
@@ -271,8 +271,8 @@ class ParametricFunctionalTest {
       ToDoubleFunction<Model> regularization = parametricFunctional.regularization(ParametricFunctional.Regularization.ZERO_MAX_LOG);
       Assertions.assertAll(parametricFunctional.toString(),
           () -> assertThat(regularization.applyAsDouble(
-              new Model.Layer3RelativeDh(
-                  new Model.Layer3Relative(K.of(2.0, 8.0), K.of(8.0, 4.0), units.toSI(hStep), new Model.P(100, 200)),
+              new Model.Layer3DhModel.Relative(
+                  new Model.Layer3Model.Relative(K.of(2.0, 8.0), K.of(8.0, 4.0), units.toSI(hStep), new Model.P(100, 200)),
                   new Model.P((hDiffMax / hStep) * 4 / 18, (hDiffMax / hStep) * 14 / 18)
               ))
           ).isNotNegative().isCloseTo(0.042, byLessThan(1.0e-3))

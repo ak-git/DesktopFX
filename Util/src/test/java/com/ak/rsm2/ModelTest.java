@@ -24,7 +24,7 @@ class ModelTest {
     @ParameterizedTest
     @ValueSource(doubles = {-1.1, -1.0, -0.9, 0.0, 0.9, 1.0, 1.1})
     void get(double k) {
-      Model.Layer2Relative layer2Relative = new Model.Layer2Relative(K.of(k), Math.clamp(RANDOM.nextDouble() - 0.5, 0.0, 1.0));
+      Model.Layer2Model.Relative layer2Relative = new Model.Layer2Model.Relative(K.of(k), Math.clamp(RANDOM.nextDouble() - 0.5, 0.0, 1.0));
       assertAll(layer2Relative.toString(),
           () -> assertThat(layer2Relative.k().value()).isBetween(-1.0, 1.0),
           () -> assertThat(layer2Relative.h()).isNotNegative()
@@ -40,7 +40,7 @@ class ModelTest {
         """)
     void get(double rho1, double rho2, double h) {
       K k = K.of(rho1, rho2);
-      Model.Layer2Relative layer2Relative = new Model.Layer2Relative(k, h);
+      Model.Layer2Model.Relative layer2Relative = new Model.Layer2Model.Relative(k, h);
       assertAll(layer2Relative.toString(),
           () -> assertThat(layer2Relative.k().value()).isBetween(-1.0, 1.0),
           () -> assertThat(layer2Relative.h()).isNotNegative(),
@@ -54,7 +54,7 @@ class ModelTest {
     @ParameterizedTest
     @ValueSource(doubles = {-1.0})
     void negativeH(double h) {
-      assertThatIllegalArgumentException().isThrownBy(() -> new Model.Layer2Relative(K.of(RANDOM.nextDouble()), h))
+      assertThatIllegalArgumentException().isThrownBy(() -> new Model.Layer2Model.Relative(K.of(RANDOM.nextDouble()), h))
           .withMessageStartingWith("h = ").withMessageEndingWith("must be non-negative");
     }
   }
@@ -72,7 +72,7 @@ class ModelTest {
       K k = K.of(rho1, rho2);
       double h = Metrics.Length.MILLI.toSI(hmm);
       double dh = Metrics.Length.MILLI.toSI(dhmm);
-      Model.Layer2RelativeDh layer2Relative = new Model.Layer2RelativeDh(k, h, dh);
+      Model.Layer2DhModel.Relative layer2Relative = new Model.Layer2DhModel.Relative(k, h, dh);
       assertAll(layer2Relative.toString(),
           () -> assertThat(layer2Relative.relative().k().value()).isBetween(-1.0, 1.0),
           () -> assertThat(layer2Relative.relative().h()).isNotNegative(),
@@ -88,7 +88,7 @@ class ModelTest {
     @ParameterizedTest
     @ValueSource(doubles = {-1.0})
     void negativeH(double h) {
-      assertThatIllegalArgumentException().isThrownBy(() -> new Model.Layer2RelativeDh(K.of(RANDOM.nextDouble()), h, RANDOM.nextDouble()))
+      assertThatIllegalArgumentException().isThrownBy(() -> new Model.Layer2DhModel.Relative(K.of(RANDOM.nextDouble()), h, RANDOM.nextDouble()))
           .withMessageStartingWith("h = ").withMessageEndingWith("must be non-negative");
     }
   }
@@ -106,7 +106,7 @@ class ModelTest {
       double hStep = Metrics.Length.MILLI.toSI(0.01);
       double h1 = Metrics.Length.MILLI.toSI(h1mm);
       double h2mh1 = Metrics.Length.MILLI.toSI(h2mh1mm);
-      Model.Layer3Relative layer3 = new Model.Layer3Relative(k1, k2, hStep, new Model.P(h1 / hStep, h2mh1 / hStep));
+      Model.Layer3Model.Relative layer3 = new Model.Layer3Model.Relative(k1, k2, hStep, new Model.P(h1 / hStep, h2mh1 / hStep));
       assertAll(layer3.toString(),
           () -> assertThat(layer3.k1().value()).isBetween(-1.0, 1.0),
           () -> assertThat(layer3.k2().value()).isBetween(-1.0, 1.0),
@@ -129,7 +129,7 @@ class ModelTest {
     @ParameterizedTest
     @ValueSource(doubles = {-1.0})
     void negativeH(double h) {
-      assertThatIllegalArgumentException().isThrownBy(() -> new Model.Layer3Relative(
+      assertThatIllegalArgumentException().isThrownBy(() -> new Model.Layer3Model.Relative(
               K.of(RANDOM.nextDouble()), K.of(RANDOM.nextDouble()), h, new Model.P(0, 0))
           )
           .withMessageStartingWith("hStep = ").withMessageEndingWith("must be non-negative");
@@ -151,11 +151,11 @@ class ModelTest {
       double h2mh1 = Metrics.Length.MILLI.toSI(h2mh1mm);
       double dh1 = Metrics.Length.MILLI.toSI(dh1mm);
       double dh2mh1 = Metrics.Length.MILLI.toSI(dh2mm);
-      Model.Layer3RelativeDh layer3 = new Model.Layer3RelativeDh(
-          new Model.Layer3Relative(k1, k2, hStep, new Model.P(h1 / hStep, h2mh1 / hStep)),
+      Model.Layer3DhModel.Relative layer3 = new Model.Layer3DhModel.Relative(
+          new Model.Layer3Model.Relative(k1, k2, hStep, new Model.P(h1 / hStep, h2mh1 / hStep)),
           new Model.P(dh1 / hStep, dh2mh1 / hStep)
       );
-      Model.Layer3Relative relative = layer3.relative();
+      Model.Layer3Model.Relative relative = layer3.relative();
       assertAll(layer3.toString(),
           () -> assertThat(relative.k1().value()).isBetween(-1.0, 1.0),
           () -> assertThat(relative.k1().value()).isBetween(-1.0, 1.0),
@@ -188,7 +188,7 @@ class ModelTest {
     @ParameterizedTest
     @ValueSource(doubles = {-1.0})
     void negativeH(double h) {
-      assertThatIllegalArgumentException().isThrownBy(() -> new Model.Layer3RelativeDh(new Model.Layer3Relative(
+      assertThatIllegalArgumentException().isThrownBy(() -> new Model.Layer3DhModel.Relative(new Model.Layer3Model.Relative(
               K.of(RANDOM.nextDouble()), K.of(RANDOM.nextDouble()),
               h, new Model.P(0, 0)
           ), new Model.P(0, 0)))

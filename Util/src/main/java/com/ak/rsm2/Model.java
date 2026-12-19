@@ -16,20 +16,20 @@ public sealed interface Model {
     K k();
 
     double h();
-  }
 
-  record Layer2Relative(K k, double h) implements Layer2Model {
-    public Layer2Relative {
-      Objects.requireNonNull(k);
-      if (h < 0) {
-        throw new IllegalArgumentException("h = %f must be non-negative".formatted(h));
+    record Relative(K k, double h) implements Layer2Model {
+      public Relative {
+        Objects.requireNonNull(k);
+        if (h < 0) {
+          throw new IllegalArgumentException("h = %f must be non-negative".formatted(h));
+        }
       }
-    }
 
-    @Override
-    public String toString() {
-      return Stream.of(ModelVariable.Name.K12.of(k.value(), 0.0), ModelVariable.Name.H.of(h, 0.0))
-          .map(Objects::toString).collect(Collectors.joining("; ", "Layer2{", "}"));
+      @Override
+      public String toString() {
+        return Stream.of(ModelVariable.Name.K12.of(k.value(), 0.0), ModelVariable.Name.H.of(h, 0.0))
+            .map(Objects::toString).collect(Collectors.joining("; ", "Layer2{", "}"));
+      }
     }
   }
 
@@ -37,21 +37,21 @@ public sealed interface Model {
     Layer2Model relative();
 
     double dh();
-  }
 
-  record Layer2RelativeDh(Layer2Model relative, double dh) implements Layer2DhModel {
-    public Layer2RelativeDh {
-      Objects.requireNonNull(relative);
-    }
+    record Relative(Layer2Model relative, double dh) implements Layer2DhModel {
+      public Relative {
+        Objects.requireNonNull(relative);
+      }
 
-    public Layer2RelativeDh(K k, double h, double dh) {
-      this(new Layer2Relative(k, h), dh);
-    }
+      public Relative(K k, double h, double dh) {
+        this(new Layer2Model.Relative(k, h), dh);
+      }
 
-    @Override
-    public String toString() {
-      return Stream.of(relative, ModelVariable.Name.DH.of(dh, 0.0))
-          .map(Objects::toString).collect(Collectors.joining("; ", "{", "}"));
+      @Override
+      public String toString() {
+        return Stream.of(relative, ModelVariable.Name.DH.of(dh, 0.0))
+            .map(Objects::toString).collect(Collectors.joining("; ", "{", "}"));
+      }
     }
   }
 
@@ -80,10 +80,6 @@ public sealed interface Model {
     public P add(P p) {
       return new P(p1 + p.p1, p2mp1 + p.p2mp1);
     }
-
-    public P multiply(double a) {
-      return new P(a * p1, a * p2mp1);
-    }
   }
 
   sealed interface Layer3Model extends Model {
@@ -94,22 +90,22 @@ public sealed interface Model {
     double hStep();
 
     P p();
-  }
 
-  record Layer3Relative(K k1, K k2, double hStep, P p) implements Layer3Model {
-    public Layer3Relative {
-      Objects.requireNonNull(k1);
-      Objects.requireNonNull(k2);
-      if (hStep < 0) {
-        throw new IllegalArgumentException("hStep = %f must be non-negative".formatted(hStep));
+    record Relative(K k1, K k2, double hStep, P p) implements Layer3Model {
+      public Relative {
+        Objects.requireNonNull(k1);
+        Objects.requireNonNull(k2);
+        if (hStep < 0) {
+          throw new IllegalArgumentException("hStep = %f must be non-negative".formatted(hStep));
+        }
       }
-    }
 
-    @Override
-    public String toString() {
-      return Stream.of(ModelVariable.Name.K12.of(k1.value(), 0.0), ModelVariable.Name.K23.of(k2.value(), 0.0),
-              ModelVariable.Name.H1.of(hStep * p.p1, 0.0), ModelVariable.Name.H2.of(hStep * p.pSum(), 0.0))
-          .map(Objects::toString).collect(Collectors.joining("; ", "Layer3{", "}"));
+      @Override
+      public String toString() {
+        return Stream.of(ModelVariable.Name.K12.of(k1.value(), 0.0), ModelVariable.Name.K23.of(k2.value(), 0.0),
+                ModelVariable.Name.H1.of(hStep * p.p1, 0.0), ModelVariable.Name.H2.of(hStep * p.pSum(), 0.0))
+            .map(Objects::toString).collect(Collectors.joining("; ", "Layer3{", "}"));
+      }
     }
   }
 
@@ -117,20 +113,20 @@ public sealed interface Model {
     Layer3Model relative();
 
     P dp();
-  }
 
-  record Layer3RelativeDh(Layer3Relative relative, P dp) implements Layer3DhModel {
-    public Layer3RelativeDh {
-      Objects.requireNonNull(relative);
-      Objects.requireNonNull(dp);
-    }
+    record Relative(Layer3Model.Relative relative, P dp) implements Layer3DhModel {
+      public Relative {
+        Objects.requireNonNull(relative);
+        Objects.requireNonNull(dp);
+      }
 
-    @Override
-    public String toString() {
-      return Stream.of(relative,
-              ModelVariable.Name.DH1.of(relative.hStep * dp.p1, 0.0),
-              ModelVariable.Name.DH2.of(relative.hStep * dp.pSum(), 0.0))
-          .map(Objects::toString).collect(Collectors.joining("; ", "{", "}"));
+      @Override
+      public String toString() {
+        return Stream.of(relative,
+                ModelVariable.Name.DH1.of(relative.hStep * dp.p1, 0.0),
+                ModelVariable.Name.DH2.of(relative.hStep * dp.pSum(), 0.0))
+            .map(Objects::toString).collect(Collectors.joining("; ", "{", "}"));
+      }
     }
   }
 }

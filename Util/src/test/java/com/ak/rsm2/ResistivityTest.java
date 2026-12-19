@@ -43,7 +43,7 @@ class ResistivityTest {
           """)
       void apparentDivRho1(double rho1, double rho2, double h, double sPU, double lCC, Metrics.Length units, double expected) {
         ElectrodeSystem.Tetrapolar tetrapolar = ElectrodeSystem.builder(units).tetrapolar(sPU, lCC).build();
-        Model layer2 = new Model.Layer2Relative(K.of(rho1, rho2), units.toSI(h));
+        Model layer2 = new Model.Layer2Model.Relative(K.of(rho1, rho2), units.toSI(h));
         double value = Resistivity.of(tetrapolar).apparent(layer2).value();
         assertThat(value).isCloseTo(expected, byLessThan(0.001));
       }
@@ -57,7 +57,7 @@ class ResistivityTest {
       }
 
       private static void apparentDivRho1(double[] rho, double hmm, double smm, double lmm) {
-        Model layer2 = new Model.Layer2Relative(K.of(rho[0], rho[1]), Metrics.Length.MILLI.toSI(hmm));
+        Model layer2 = new Model.Layer2Model.Relative(K.of(rho[0], rho[1]), Metrics.Length.MILLI.toSI(hmm));
         double predictedNor = Resistivity.of(ElectrodeSystem.builder(Metrics.Length.MILLI).tetrapolar(smm, lmm).build()).apparent(layer2).value();
         double predictedRev = Resistivity.of(ElectrodeSystem.builder(Metrics.Length.MILLI).tetrapolar(lmm, smm).build()).apparent(layer2).value();
         assertThat(predictedNor).isFinite().isCloseTo(predictedRev, byLessThan(0.000_001));
@@ -66,7 +66,7 @@ class ResistivityTest {
       private static void apparentDivRho1(double[] rho, double hmm, double smm, double lmm, double rOhm) {
         ElectrodeSystem.Tetrapolar tetrapolar = ElectrodeSystem.builder(Metrics.Length.MILLI).tetrapolar(smm, lmm).build();
         double apparent = Resistivity.of(tetrapolar).apparent(rOhm);
-        Model layer2 = new Model.Layer2Relative(K.of(rho[0], rho[1]), Metrics.Length.MILLI.toSI(hmm));
+        Model layer2 = new Model.Layer2Model.Relative(K.of(rho[0], rho[1]), Metrics.Length.MILLI.toSI(hmm));
         double predicted = Resistivity.of(tetrapolar).apparent(layer2).value();
         assertThat(apparent / rho[0]).isCloseTo(predicted, byLessThan(0.001));
       }
@@ -81,7 +81,7 @@ class ResistivityTest {
           """)
       void apparent(double rho1, double rho2, double rho3, int p1mm, int p2mp1mm, double sPU, double lCC, Metrics.Length units, double expected) {
         ElectrodeSystem.Tetrapolar tetrapolar = ElectrodeSystem.builder(units).tetrapolar(sPU, lCC).build();
-        Model layer3 = new Model.Layer3Relative(K.of(rho1, rho2), K.of(rho2, rho3), units.toSI(1), new Model.P(p1mm, p2mp1mm));
+        Model layer3 = new Model.Layer3Model.Relative(K.of(rho1, rho2), K.of(rho2, rho3), units.toSI(1), new Model.P(p1mm, p2mp1mm));
         double value = Resistivity.of(tetrapolar).apparent(layer3).value();
         assertThat(value).isCloseTo(expected, byLessThan(0.001));
         double derivative = Resistivity.of(tetrapolar).apparent(layer3).derivative();
@@ -103,7 +103,7 @@ class ResistivityTest {
           """)
       void derivativeDivRho1(double rho1, double rho2, double h, double sPU, double lCC, Metrics.Length units, double expected) {
         ElectrodeSystem.Tetrapolar tetrapolar = ElectrodeSystem.builder(units).tetrapolar(sPU, lCC).build();
-        Model layer2 = new Model.Layer2Relative(K.of(rho1, rho2), units.toSI(h));
+        Model layer2 = new Model.Layer2Model.Relative(K.of(rho1, rho2), units.toSI(h));
         double value = Resistivity.of(tetrapolar).apparent(layer2).derivative();
         assertThat(value).isCloseTo(expected, byLessThan(0.001));
       }
@@ -111,7 +111,7 @@ class ResistivityTest {
       @ParameterizedTest
       @MethodSource("com.ak.rsm.resistance.Resistance2LayerTest#twoLayerParameters")
       void derivativeDivRho1(double[] rho, double hmm, double smm, double lmm) {
-        Model layer2 = new Model.Layer2Relative(K.of(rho[0], rho[1]), Metrics.Length.MILLI.toSI(hmm));
+        Model layer2 = new Model.Layer2Model.Relative(K.of(rho[0], rho[1]), Metrics.Length.MILLI.toSI(hmm));
         double predictedNor = Resistivity.of(ElectrodeSystem.builder(Metrics.Length.MILLI).tetrapolar(smm, lmm).build())
             .apparent(layer2).derivative();
         double predictedRev = Resistivity.of(ElectrodeSystem.builder(Metrics.Length.MILLI).tetrapolar(lmm, smm).build())
@@ -131,7 +131,7 @@ class ResistivityTest {
           """)
       void derivativeDivRho1(double rho1, double rho2, double h, double sPU, double lCC, Metrics.Length units, double expected) {
         ElectrodeSystem.Tetrapolar tetrapolar = ElectrodeSystem.builder(units).tetrapolar(sPU, lCC).build();
-        Model layer2 = new Model.Layer2RelativeDh(K.of(rho1, rho2), units.toSI(h), RANDOM.nextDouble());
+        Model layer2 = new Model.Layer2DhModel.Relative(K.of(rho1, rho2), units.toSI(h), RANDOM.nextDouble());
         double value = Resistivity.of(tetrapolar).apparent(layer2).derivative();
         assertThat(value).isCloseTo(expected, byLessThan(0.001));
       }
@@ -139,7 +139,7 @@ class ResistivityTest {
       @ParameterizedTest
       @MethodSource("com.ak.rsm.resistance.Resistance2LayerTest#twoLayerParameters")
       void derivativeDivRho1(double[] rho, double hmm, double smm, double lmm) {
-        Model layer2 = new Model.Layer2RelativeDh(K.of(rho[0], rho[1]), Metrics.Length.MILLI.toSI(hmm), RANDOM.nextDouble());
+        Model layer2 = new Model.Layer2DhModel.Relative(K.of(rho[0], rho[1]), Metrics.Length.MILLI.toSI(hmm), RANDOM.nextDouble());
         double predictedNor = Resistivity.of(ElectrodeSystem.builder(Metrics.Length.MILLI).tetrapolar(smm, lmm).build())
             .apparent(layer2).derivative();
         double predictedRev = Resistivity.of(ElectrodeSystem.builder(Metrics.Length.MILLI).tetrapolar(lmm, smm).build())
@@ -157,8 +157,8 @@ class ResistivityTest {
           """)
       void derivativeDivRho1(double rho1, double rho2, double rho3, int p1mm, int p2mp1mm, double sPU, double lCC, Metrics.Length units, double expected) {
         ElectrodeSystem.Tetrapolar tetrapolar = ElectrodeSystem.builder(units).tetrapolar(sPU, lCC).build();
-        Model layer3 = new Model.Layer3RelativeDh(
-            new Model.Layer3Relative(K.of(rho1, rho2), K.of(rho2, rho3), units.toSI(0.01), new Model.P(p1mm, p2mp1mm)),
+        Model layer3 = new Model.Layer3DhModel.Relative(
+            new Model.Layer3Model.Relative(K.of(rho1, rho2), K.of(rho2, rho3), units.toSI(0.01), new Model.P(p1mm, p2mp1mm)),
             new Model.P(1, 1));
         double value = Resistivity.of(tetrapolar).apparent(layer3).derivative();
         assertThat(value).isCloseTo(expected, byLessThan(0.001));
@@ -168,7 +168,7 @@ class ResistivityTest {
       @MethodSource("com.ak.rsm.resistance.Resistance3LayerTest#threeLayerParameters")
       void derivativeDivRho1(double[] rho, double hStepSI, int[] ps, double smm, double lmm) {
         Model.P p = new Model.P(ps);
-        Model layer3 = new Model.Layer3RelativeDh(new Model.Layer3Relative(K.of(rho[0], rho[1]), K.of(rho[1], rho[2]), hStepSI, p),
+        Model layer3 = new Model.Layer3DhModel.Relative(new Model.Layer3Model.Relative(K.of(rho[0], rho[1]), K.of(rho[1], rho[2]), hStepSI, p),
             new Model.P(1, 2));
         double predictedNor = Resistivity.of(ElectrodeSystem.builder(Metrics.Length.MILLI).tetrapolar(smm, lmm).build())
             .apparent(layer3).derivative();

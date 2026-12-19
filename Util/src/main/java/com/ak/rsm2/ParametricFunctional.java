@@ -89,7 +89,7 @@ public sealed interface ParametricFunctional {
         double derivativeApparentByPhi = r.apparent((m.ohmsDiff() / dh) / system.phiFactor());
 
         double v = switch (model) {
-          case Model.Layer2Relative _, Model.Layer2RelativeDh _, Model.Layer3RelativeDh _ ->
+          case Model.Layer2Model.Relative _, Model.Layer2DhModel.Relative _, Model.Layer3DhModel.Relative _ ->
               log(resistivity.value() / apparent) - log(resistivity.derivative() / derivativeApparentByPhi);
           default -> throw new IllegalArgumentException("Unexpected value: " + model);
         };
@@ -100,7 +100,7 @@ public sealed interface ParametricFunctional {
       public final ToDoubleFunction<Model> misfitShared() {
         return model -> {
           double v = 0.0;
-          if (model instanceof Model.Layer2RelativeDh || model instanceof Model.Layer3RelativeDh) {
+          if (model instanceof Model.Layer2DhModel.Relative || model instanceof Model.Layer3DhModel.Relative) {
             Resistivity.Step1 r = Resistivity.of(system);
             Resistivity.Apparent resistivity = r.apparent(model);
             double apparent = r.apparent(measurement.ohms());
@@ -129,9 +129,9 @@ public sealed interface ParametricFunctional {
         public ToDoubleFunction<Model> misfit() {
           return layer ->
               switch (Objects.requireNonNull(layer)) {
-                case Model.Layer2Relative layer2Relative ->
+                case Model.Layer2Model.Relative layer2Relative ->
                     misfit(layer2Relative, measurement(), measurement().hDiff());
-                case Model.Layer3RelativeDh layer3RelativeDh ->
+                case Model.Layer3DhModel.Relative layer3RelativeDh ->
                     misfit(layer3RelativeDh, measurement(), measurement().hDiff());
                 default -> throw new IllegalArgumentException("Unexpected value: " + layer);
               };
@@ -142,8 +142,8 @@ public sealed interface ParametricFunctional {
           return switch (regularization) {
             case ZERO_MAX_LOG -> layer ->
                 switch (Objects.requireNonNull(layer)) {
-                  case Model.Layer2Relative(K k, double h) -> regularization(k, h);
-                  case Model.Layer3RelativeDh(Model.Layer3Relative layer3Relative, _) ->
+                  case Model.Layer2Model.Relative(K k, double h) -> regularization(k, h);
+                  case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative layer3Relative, _) ->
                       regularization3(layer3Relative);
                   default -> throw new IllegalArgumentException("Unexpected value: " + layer);
                 };
@@ -186,7 +186,7 @@ public sealed interface ParametricFunctional {
         public ToDoubleFunction<Model> misfit() {
           return layer -> switch (Objects.requireNonNull(layer)) {
             case Model.Layer2DhModel relative -> misfit(relative, measurement(), relative.dh());
-            case Model.Layer3RelativeDh layer3RelativeDh ->
+            case Model.Layer3DhModel.Relative layer3RelativeDh ->
                 misfit(layer3RelativeDh, measurement(), measurement().hDiffMax());
             default -> throw new IllegalArgumentException("Unexpected value: " + layer);
           };
@@ -199,7 +199,7 @@ public sealed interface ParametricFunctional {
               case Model.Layer2DhModel layer2Relative ->
                   regularization(layer2Relative.relative().k(), layer2Relative.relative().h()) +
                       Numbers.regularization(Math.abs(layer2Relative.dh()), 0, 2.0 * Math.abs(measurement().hDiffMax()));
-              case Model.Layer3RelativeDh(Model.Layer3Relative relative, Model.P dp) -> {
+              case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative relative, Model.P dp) -> {
                 if (dp.p1() < dp.p2mp1()) {
                   yield regularization3(relative) +
                       Numbers.regularization(dp.pSum(), 0, 2.0 * Math.abs(measurement().hDiffMax()) / relative.hStep());
@@ -223,8 +223,8 @@ public sealed interface ParametricFunctional {
         public ToDoubleFunction<Model> regularization(Regularization regularization) {
           return switch (regularization) {
             case ZERO_MAX_LOG -> layer -> {
-              if (Objects.requireNonNull(layer) instanceof Model.Layer2RelativeDh(
-                  Model.Layer2Relative layer2Relative, double dh
+              if (Objects.requireNonNull(layer) instanceof Model.Layer2DhModel.Relative(
+                  Model.Layer2Model.Relative layer2Relative, double dh
               )) {
                 return regularization(layer2Relative.k(), layer2Relative.h()) +
                     Numbers.regularization(dh, -Math.abs(measurement().hDiffZero()), Math.abs(measurement().hDiffZero()));
@@ -248,8 +248,8 @@ public sealed interface ParametricFunctional {
         @Override
         public ToDoubleFunction<Model> misfit() {
           return layer -> {
-            if (Objects.requireNonNull(layer) instanceof Model.Layer3RelativeDh model) {
-              Model.Layer3Relative relative = model.relative();
+            if (Objects.requireNonNull(layer) instanceof Model.Layer3DhModel.Relative model) {
+              Model.Layer3Model.Relative relative = model.relative();
               Model.P dp = model.dp();
               if (relative.p().p1() < relative.p().p2mp1() && dp.p1() < dp.p2mp1()) {
                 return DoubleStream.of(
@@ -269,7 +269,9 @@ public sealed interface ParametricFunctional {
         public ToDoubleFunction<Model> regularization(Regularization regularization) {
           return switch (regularization) {
             case ZERO_MAX_LOG -> layer -> {
-              if (Objects.requireNonNull(layer) instanceof Model.Layer3RelativeDh(Model.Layer3Relative relative, _)) {
+              if (Objects.requireNonNull(layer) instanceof Model.Layer3DhModel.Relative(
+                  Model.Layer3Model.Relative relative, _
+              )) {
                 return regularization3(relative);
               }
               throw new IllegalArgumentException("Unexpected value: " + layer);

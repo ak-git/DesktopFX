@@ -84,11 +84,11 @@ public sealed interface Resistivity {
       @Override
       public Apparent build() {
         return switch (model) {
-          case Model.Layer2Relative layer2Relative -> layer2RelativeApparent(layer2Relative);
-          case Model.Layer2RelativeDh layer2RelativeDh -> layer2RelativeApparent(layer2RelativeDh.relative());
-          case Model.Layer3Relative layer3Relative -> layer3RelativeApparent(layer3Relative);
-          case Model.Layer3RelativeDh(Model.Layer3Relative relative, Model.P dp) -> {
-            Model.Layer3Model relative2 = new Model.Layer3Relative(relative.k1(), relative.k2(), relative.hStep(), relative.p().add(dp));
+          case Model.Layer2Model.Relative layer2Relative -> layer2RelativeApparent(layer2Relative);
+          case Model.Layer2DhModel.Relative layer2RelativeDh -> layer2RelativeApparent(layer2RelativeDh.relative());
+          case Model.Layer3Model.Relative layer3Relative -> layer3RelativeApparent(layer3Relative);
+          case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative relative, Model.P dp) -> {
+            Model.Layer3Model relative2 = new Model.Layer3Model.Relative(relative.k1(), relative.k2(), relative.hStep(), relative.p().add(dp));
             Apparent apparent = layer3RelativeApparent(relative);
             Apparent apparent2 = layer3RelativeApparent(relative2);
             double derivative = (apparent2.value() - apparent.value()) / (dp.pSum() * relative.hStep());
