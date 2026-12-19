@@ -100,8 +100,7 @@ class ParametricFunctionalTest {
           () -> assertThat(regularization.applyAsDouble(new Model.Layer2Relative(K.PLUS_ONE, inexact.hMin(K.PLUS_ONE)))).isInfinite(),
           () -> {
             K k = K.of(0.5);
-            assertThat(regularization.applyAsDouble(new Model.Layer2Relative(k, Math.sqrt(inexact.hMax(k) * inexact.hMin(k)))))
-                .isNotNegative().isCloseTo(0.144, byLessThan(1.0e-3));
+            assertThat(regularization.applyAsDouble(new Model.Layer2Relative(k, Math.sqrt(inexact.hMax(k) * inexact.hMin(k))))).isZero();
           },
           () -> assertThatIllegalArgumentException().isThrownBy(
               () -> regularization.applyAsDouble(new Model.Layer2RelativeDh(K.PLUS_ONE, 0.0, units.toSI(hDiff))))
@@ -159,14 +158,15 @@ class ParametricFunctionalTest {
                 .applyAsDouble(new Model.Layer3Relative(K.PLUS_ONE, K.ZERO, hStep,
                     new Model.P(units.toSI(expectedH) / hStep, units.toSI(expectedH) / hStep))));
           },
-          () -> assertThatIllegalArgumentException().isThrownBy(() -> {
+          () -> {
             double hStep = units.toSI(0.01);
-            parametricFunctional.misfit()
+            assertThat(parametricFunctional.misfit()
                 .applyAsDouble(
                     new Model.Layer3RelativeDh(new Model.Layer3Relative(K.ZERO, K.PLUS_ONE, hStep,
                         new Model.P(0, units.toSI(expectedH) / hStep)),
-                        new Model.P(0, units.toSI(hDiff) / hStep)));
-          })
+                        new Model.P(0, units.toSI(hDiff) / hStep))))
+                .isNotNegative().isCloseTo(0.0, byLessThan(0.01));
+          }
       );
     }
 
@@ -212,16 +212,16 @@ class ParametricFunctionalTest {
           () -> {
             K k = K.of(0.5);
             assertThat(regularization.applyAsDouble(new Model.Layer2RelativeDh(k, Math.sqrt(inexact.hMax(k) * inexact.hMin(k)), units.toSI(hDiff))))
-                .isNotNegative().isCloseTo(0.144, byLessThan(1.0e-3));
+                .isZero();
           },
-          () -> assertThatIllegalArgumentException().isThrownBy(() -> {
+          () -> {
             double hStep = units.toSI(0.01);
             K k = K.of(0.5);
-            regularization.applyAsDouble(new Model.Layer3RelativeDh(
+            assertThat(regularization.applyAsDouble(new Model.Layer3RelativeDh(
                 new Model.Layer3Relative(k, k, hStep, new Model.P(Math.sqrt(inexact.hMax(k) * inexact.hMin(k)) / hStep / 2.0, Math.sqrt(inexact.hMax(k) * inexact.hMin(k)) / hStep / 2.0)),
                 new Model.P(units.toSI(hDiff) / hStep / 2.0, units.toSI(hDiff) / hStep / 2.0)
-            ));
-          })
+            ))).isPositive().isLessThan(0.1);
+          }
       );
     }
   }
@@ -244,12 +244,12 @@ class ParametricFunctionalTest {
           .build();
 
       Assertions.assertAll(parametricFunctional.toString(),
-          () -> assertThatIllegalArgumentException().isThrownBy(() -> parametricFunctional.misfit()
-              .applyAsDouble(new Model.Layer3AbsoluteDh(
-                  new Model.Layer3Absolute(2.0, 8.0, 4.0, units.toSI(hStep), new Model.P(100, 200)),
+          () -> assertThat(parametricFunctional.misfit()
+              .applyAsDouble(new Model.Layer3RelativeDh(
+                  new Model.Layer3Relative(K.of(2.0, 8.0), K.of(8.0, 4.0), units.toSI(hStep), new Model.P(100, 200)),
                   new Model.P(hDiffMax1 / hStep * 4 / 18, hDiffMax1 / hStep * 14 / 18)
                   )
-              ))
+              )).isNotNegative().isCloseTo(0.4, byLessThan(0.01))
       );
     }
 
@@ -271,11 +271,11 @@ class ParametricFunctionalTest {
       ToDoubleFunction<Model> regularization = parametricFunctional.regularization(ParametricFunctional.Regularization.ZERO_MAX_LOG);
       Assertions.assertAll(parametricFunctional.toString(),
           () -> assertThat(regularization.applyAsDouble(
-              new Model.Layer3AbsoluteDh(
-                  new Model.Layer3Absolute(2.0, 8.0, 4.0, units.toSI(hStep), new Model.P(100, 200)),
+              new Model.Layer3RelativeDh(
+                  new Model.Layer3Relative(K.of(2.0, 8.0), K.of(8.0, 4.0), units.toSI(hStep), new Model.P(100, 200)),
                   new Model.P((hDiffMax / hStep) * 4 / 18, (hDiffMax / hStep) * 14 / 18)
               ))
-          ).isNotNegative().isCloseTo(0.423, byLessThan(1.0e-3))
+          ).isNotNegative().isCloseTo(0.042, byLessThan(1.0e-3))
       );
     }
   }

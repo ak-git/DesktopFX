@@ -86,8 +86,6 @@ public sealed interface ParametricFunctional {
         double v = switch (model) {
           case Model.Layer2Relative _, Model.Layer2RelativeDh _, Model.Layer3RelativeDh _ ->
               log(resistivity.value() / apparent) - log(resistivity.derivative() / derivativeApparentByPhi);
-          case Model.Layer3AbsoluteDh _ ->
-              StrictMath.hypot(log(resistivity.value() / apparent), log(resistivity.derivative() / derivativeApparentByPhi));
           default -> throw new IllegalArgumentException("Unexpected value: " + model);
         };
         return Double.isFinite(v) ? Math.abs(v) : Double.POSITIVE_INFINITY;
@@ -137,14 +135,6 @@ public sealed interface ParametricFunctional {
                     yield Double.POSITIVE_INFINITY;
                   }
                 }
-                case Model.Layer3AbsoluteDh layer3Absolute -> {
-                  if (layer3Absolute.p().p1() < layer3Absolute.p().p2mp1()) {
-                    yield misfit(layer3Absolute, measurement(), measurement().hDiff());
-                  }
-                  else {
-                    yield Double.POSITIVE_INFINITY;
-                  }
-                }
                 default -> throw new IllegalArgumentException("Unexpected value: " + layer);
               };
         }
@@ -157,8 +147,6 @@ public sealed interface ParametricFunctional {
                   case Model.Layer2Relative(K k, double h) -> regularization(k, h);
                   case Model.Layer3RelativeDh(Model.Layer3Relative layer3Relative, _) ->
                       regularization3(layer3Relative);
-                  case Model.Layer3AbsoluteDh(Model.Layer3Absolute layer3Absolute, _) ->
-                      regularization3(layer3Absolute);
                   default -> throw new IllegalArgumentException("Unexpected value: " + layer);
                 };
           };
@@ -202,7 +190,8 @@ public sealed interface ParametricFunctional {
             case Model.Layer2DhModel relative -> misfit(relative, measurement(), relative.dh());
             case Model.Layer3RelativeDh layer3RelativeDh -> {
               Model.Layer3Relative relative = layer3RelativeDh.relative();
-              if (relative.p().p1() < relative.p().p2mp1()) {
+              Model.P dp = layer3RelativeDh.dp();
+              if (relative.p().p1() < relative.p().p2mp1() && dp.p1() < dp.p2mp1()) {
                 yield misfit(layer3RelativeDh, measurement(), measurement().hDiffMax());
               }
               else {
@@ -220,7 +209,8 @@ public sealed interface ParametricFunctional {
               case Model.Layer2DhModel layer2Relative ->
                   regularization(layer2Relative.relative().k(), layer2Relative.relative().h()) +
                       Numbers.regularization(Math.abs(layer2Relative.dh()), 0, 2.0 * Math.abs(measurement().hDiffMax()));
-              case Model.Layer3RelativeDh(Model.Layer3Relative relative, _) -> regularization3(relative);
+              case Model.Layer3RelativeDh(Model.Layer3Relative relative, Model.P dp) -> regularization3(relative) +
+                  Numbers.regularization(dp.pSum(), 0, 2.0 * Math.abs(measurement().hDiffMax()) / relative.hStep());
               default -> throw new IllegalArgumentException("Unexpected value: " + layer);
             };
           };
@@ -282,12 +272,10 @@ public sealed interface ParametricFunctional {
         public ToDoubleFunction<Model> regularization(Regularization regularization) {
           return switch (regularization) {
             case ZERO_MAX_LOG -> layer -> {
-              if (Objects.requireNonNull(layer) instanceof Model.Layer3Model layer3Model) {
-                return regularization3(layer3Model);
+              if (Objects.requireNonNull(layer) instanceof Model.Layer3RelativeDh(Model.Layer3Relative relative, _)) {
+                return regularization3(relative);
               }
-              else {
-                throw new IllegalArgumentException("Unexpected value: " + layer);
-              }
+              throw new IllegalArgumentException("Unexpected value: " + layer);
             };
           };
         }

@@ -94,15 +94,6 @@ public sealed interface Resistivity {
             double derivative = (apparent2.value() - apparent.value()) / (dp.pSum() * relative.hStep());
             yield new ApparentRecord(system, apparent.value(), derivative / system.phiFactor());
           }
-          case Model.Layer3Absolute layer3Absolute -> layer3AbsoluteApparent(layer3Absolute);
-          case Model.Layer3AbsoluteDh(Model.Layer3Absolute absolute, Model.P dp) -> {
-            Model.Layer3Absolute absolute2 = new Model.Layer3Absolute(absolute.rho1(), absolute.rho2(), absolute.rho3(),
-                absolute.hStep(), absolute.p().add(dp));
-            Apparent apparent = layer3AbsoluteApparent(absolute);
-            Apparent apparent2 = layer3AbsoluteApparent(absolute2);
-            double derivative = (apparent2.value() - apparent.value()) / (dp.pSum() * absolute.hStep());
-            yield new ApparentRecord(system, apparent.value(), derivative / system.phiFactor());
-          }
           default -> throw new IllegalStateException("Unexpected value: " + model);
         };
       }
@@ -135,12 +126,6 @@ public sealed interface Resistivity {
         double[] qn = Layers.qn(layer3Relative.k1().value(), layer3Relative.k2().value(), layer3Relative.p().p1(), layer3Relative.p().p2mp1());
         double apparent = (1.0 + 2.0 * Layers.sum(n -> qn[n] * (left.applyAsDouble(n) - right.applyAsDouble(n))));
         return new ApparentRecord(system, apparent, Double.NaN);
-      }
-
-      private Apparent layer3AbsoluteApparent(Model.Layer3Absolute layer3Absolute) {
-        Apparent apparent = layer3RelativeApparent(layer3Absolute);
-        return new ApparentRecord(system,
-            apparent.value() * layer3Absolute.rho1(), apparent.derivative() * layer3Absolute.rho1());
       }
     }
   }

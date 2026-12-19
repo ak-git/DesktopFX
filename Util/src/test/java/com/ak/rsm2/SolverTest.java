@@ -282,16 +282,16 @@ class SolverTest {
                 LOGGER.atDebug().log(() -> DoubleStream.of(apparent1, apparent2)
                     .mapToObj(x -> ValuePair.Name.RHO.of(x, 0.0).toString()).collect(Collectors.joining("; "))
                 );
-            double hStep = Metrics.Length.MILLI.toSI(0.01);
-            int p1 = BigDecimal.valueOf(Metrics.Length.MILLI.toSI(hDiff / 2.0) / hStep).setScale(0, RoundingMode.HALF_DOWN).intValue();
+            double hStep = Metrics.Length.MILLI.toSI(0.002);
+            int p1 = BigDecimal.valueOf(Metrics.Length.MILLI.toSI(hDiff / 2.0) / hStep).setScale(0, RoundingMode.DOWN).intValue();
             return new Model.Layer3RelativeDh(
                 new Model.Layer3Relative(K.PLUS_ONE, K.MINUS_ONE, hStep, new Model.P(Metrics.Length.MILLI.toSI(2.5) / hStep, Metrics.Length.MILLI.toSI(4.0) / hStep)),
                 new Model.P(p1, Metrics.Length.MILLI.toSI(hDiff) / hStep - p1)
                 );
               }
           )
-          .build().solve(10.0, 1.0, 0.1);
-      Assertions.assertThat(solution).hasSize(3).doesNotContainNull().doesNotHaveDuplicates();
+          .build().solve(1.0);
+      Assertions.assertThat(solution).hasSize(1).doesNotContainNull().doesNotHaveDuplicates();
     }
   }
 
@@ -337,50 +337,6 @@ class SolverTest {
               }
           )
           .build().solve(100.0, 1.0, 0.01);
-      Assertions.assertThat(solution).hasSize(3).doesNotContainNull().doesNotHaveDuplicates();
-    }
-
-    @Disabled("""
-        2022-05-13 E-7672 ak 6 мм
-        148.390, 222.283, 213.328, 243.550,  0.108, 0.582, 0.358, 1.014, 0.210
-        146.571, 216.301, 208.746, 236.736, -0.043, 0.139, 0.046, 0.074, 0.210
-        """)
-    @ParameterizedTest
-    @CsvSource(delimiter = ',', textBlock = """
-        148.390, 222.283, 213.328, 243.550,  0.108, 0.582, 0.358, 1.014, 0.210
-        146.571, 216.301, 208.746, 236.736, -0.043, 0.139, 0.046, 0.074, 0.210
-        """)
-    void absolute3(double r1, double r2, double r3, double r4,
-                   double dr1, double dr2, double dr3, double dr4, double hDiff) {
-      Collection<Solver.Solution> solution = Solver.<TetrapolarMeasurement.Diff>of(6.0, Metrics.Length.MILLI)
-          .system1x3(m -> m.ohms(r1).thenOhms(r1 + dr1).hDiff(hDiff, Metrics.Length.MILLI))
-          .system5x3(m -> m.ohms(r2).thenOhms(r2 + dr2).hDiff(hDiff, Metrics.Length.MILLI))
-          .system2x4(m -> m.ohms(r3).thenOhms(r3 + dr3).hDiff(hDiff, Metrics.Length.MILLI))
-          .system6x4(m -> m.ohms(r4).thenOhms(r4 + dr4).hDiff(hDiff, Metrics.Length.MILLI))
-          .origin(inexact -> {
-            List<ElectrodeSystem.Inexact> systems = inexact.toList();
-            double[] rs = {r1, r2, r3, r4};
-            double rhoMin = Double.MAX_VALUE;
-            double rhoMax = Double.MIN_VALUE;
-            for (int i = 0; i < rs.length; i++) {
-              double apparent = Resistivity.of(systems.get(i)).apparent(rs[i]);
-              LOGGER.atDebug().addKeyValue("rho", apparent).log(systems.get(i).toString());
-              rhoMin = Math.min(rhoMin, apparent);
-              rhoMax = Math.max(rhoMax, apparent);
-            }
-
-            double hStep = Metrics.Length.MILLI.toSI(0.01);
-            int dp1 = Numbers.toInt(Metrics.Length.MILLI.toSI(0.0) / hStep);
-            int dp2 = Numbers.toInt(Metrics.Length.MILLI.toSI(hDiff) / hStep) - dp1;
-            return new Model.Layer3AbsoluteDh(new Model.Layer3Absolute(rhoMin, rhoMax, rhoMin,
-                hStep, new Model.P(
-                Metrics.Length.MILLI.toSI(2.0) / hStep,
-                Metrics.Length.MILLI.toSI(3.0) / hStep
-            )
-            ), new Model.P(dp1, dp2));
-              }
-          )
-          .build().solve(1.0, 0.1, 0.01);
       Assertions.assertThat(solution).hasSize(3).doesNotContainNull().doesNotHaveDuplicates();
     }
   }

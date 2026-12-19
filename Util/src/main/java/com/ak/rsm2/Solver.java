@@ -3,6 +3,7 @@ package com.ak.rsm2;
 import com.ak.util.Builder;
 import com.ak.util.Metrics;
 import com.ak.util.Numbers;
+import com.ak.util.Strings;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.jenetics.*;
@@ -28,6 +29,8 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
@@ -138,16 +141,15 @@ public sealed interface Solver {
             yield new Model.Layer2RelativeDh(K.of(opt[0]), opt[1], opt[2]);
           }
           case Model.Layer3RelativeDh(Model.Layer3Relative(K k1, K k2, double hStep, Model.P p), Model.P dp)
-              when origin instanceof Model.Layer3RelativeDh(Model.Layer3Relative l3Ext, Model.P dpExt) -> {
+              when origin instanceof Model.Layer3RelativeDh(Model.Layer3Relative l3Ext, _) -> {
             double k1Min = Math.min(l3Ext.k1().value(), 0);
             double k1Max = Math.max(0, l3Ext.k1().value());
             double k2Min = Math.min(l3Ext.k2().value(), 0);
             double k2Max = Math.max(0, l3Ext.k2().value());
-            double[] init = {k1.value(), k2.value(), p.p1(), p.p2mp1(), dp.p1()};
+            double[] init = {k1.value(), k2.value(), p.p1(), p.p2mp1()};
             double[] steps = {
                 directedStep(init[0], k1Min, k1Max, 0.05),
                 directedStep(init[1], k2Min, k2Max, 0.05),
-                3.0,
                 3.0,
                 3.0
             };
@@ -155,44 +157,18 @@ public sealed interface Solver {
               if (point[0] < k1Min || point[0] > k1Max ||
                   point[1] < k2Min || point[1] > k2Max ||
                   point[2] < 1 || point[2] > l3Ext.p().p1() ||
-                  point[3] < 1 || point[3] > l3Ext.p().p2mp1() ||
-                  point[4] < 0 || point[4] > dpExt.p1()) {
+                  point[3] < 1 || point[3] > l3Ext.p().p2mp1()) {
                 return Double.POSITIVE_INFINITY;
               }
               double p1 = point[2];
               double p2mp1 = point[3];
-              double dp1 = point[4];
               return fitness.apply(new Model.Layer3RelativeDh(
-                  new Model.Layer3Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(p1, p2mp1)),
-                  new Model.P(dp1, dp.pSum() - dp1))).value();
+                  new Model.Layer3Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(p1, p2mp1)), dp)).value();
             }, init, steps);
             double optP1 = opt[2];
             double optP2mp1 = opt[3];
-            double optDp1 = opt[4];
             yield new Model.Layer3RelativeDh(
-                new Model.Layer3Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(optP1, optP2mp1)),
-                new Model.P(optDp1, dp.pSum() - optDp1));
-          }
-          case Model.Layer3AbsoluteDh(
-              Model.Layer3Absolute(double rho1, double rho2, double rho3, double hStep, Model.P p), Model.P dp
-          )
-              when origin instanceof Model.Layer3AbsoluteDh(Model.Layer3Absolute l3Ext, _) -> {
-            double[] init = {rho1, rho2, rho3};
-            double[] steps = {
-                directedStep(init[0], 1.35, l3Ext.rho1(), 0.1),
-                directedStep(init[1], l3Ext.rho2(), 20.0, 0.1),
-                directedStep(init[2], 1.35, l3Ext.rho3(), 0.1)
-            };
-            double[] opt = optimizeNelderMead(point -> {
-              if (point[0] < 1.35 || point[0] > l3Ext.rho1() ||
-                  point[1] < l3Ext.rho2() || point[1] > 20.0 ||
-                  point[2] < 1.35 || point[2] > l3Ext.rho3()) {
-                return Double.POSITIVE_INFINITY;
-              }
-              return fitness.apply(new Model.Layer3AbsoluteDh(
-                  new Model.Layer3Absolute(point[0], point[1], point[2], hStep, p), dp)).value();
-            }, init, steps);
-            yield new Model.Layer3AbsoluteDh(new Model.Layer3Absolute(opt[0], opt[1], opt[2], hStep, p), dp);
+                new Model.Layer3Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(optP1, optP2mp1)), dp);
           }
           default -> current.model;
         };
@@ -312,7 +288,7 @@ public sealed interface Solver {
                   AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(Math.min(dhExtremal, 0), Math.max(0, dhExtremal)))
               ),
               chromosomes -> new Model.Layer2RelativeDh(
-                  K.of(chromosomes.get(0).gene().allele().doubleValue()),
+                  K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
                   round6(chromosomes.get(1).gene().allele().doubleValue()),
                   round6(chromosomes.get(2).gene().allele().doubleValue())
               ),
@@ -331,24 +307,29 @@ public sealed interface Solver {
           case Model.Layer3Relative layer3Relative ->
               throw new IllegalArgumentException("Unexpected value: " + layer3Relative);
           case Model.Layer3RelativeDh(Model.Layer3Relative layer3Extremal, Model.P dpExtremal) -> InvertibleCodec.of(
-              () -> Genotype.of(
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
-                      Math.min(layer3Extremal.k1().value(), 0), Math.max(0, layer3Extremal.k1().value()))),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
-                      Math.min(layer3Extremal.k2().value(), 0), Math.max(0, layer3Extremal.k2().value()))),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(1, layer3Extremal.p().p1() + 1)),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(1, layer3Extremal.p().p2mp1() + 1)),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(0, dpExtremal.p1() + 1))
-              ),
+              () -> {
+                int nextP1 = ThreadLocalRandom.current().nextInt(1, layer3Extremal.p().p1() + 1);
+                int nextDP1 = ThreadLocalRandom.current().nextInt(0, dpExtremal.p1() + 1);
+                return Genotype.of(
+                    AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
+                        Math.min(layer3Extremal.k1().value(), 0), Math.max(0, layer3Extremal.k1().value()))),
+                    AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
+                        Math.min(layer3Extremal.k2().value(), 0), Math.max(0, layer3Extremal.k2().value()))),
+                    AnyChromosome.of(() -> nextP1),
+                    AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(nextP1, layer3Extremal.p().p2mp1() + 1)),
+                    AnyChromosome.of(() -> nextDP1),
+                    AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(nextDP1, dpExtremal.p2mp1() + 1))
+                );
+              },
               chromosomes -> {
                 Model.Layer3Relative layer3Relative = new Model.Layer3Relative(
-                    K.of(chromosomes.get(0).gene().allele().doubleValue()),
-                    K.of(chromosomes.get(1).gene().allele().doubleValue()),
+                    K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
+                    K.of(round3(chromosomes.get(1).gene().allele().doubleValue())),
                     layer3Extremal.hStep(),
                     new Model.P(chromosomes.get(2).gene().allele().intValue(), chromosomes.get(3).gene().allele().intValue())
                 );
                 int dp1 = chromosomes.get(4).gene().allele().intValue();
-                int dp2mp1 = dpExtremal.pSum() - dp1;
+                int dp2mp1 = chromosomes.get(5).gene().allele().intValue();
                 return new Model.Layer3RelativeDh(layer3Relative, new Model.P(dp1, dp2mp1));
               },
               model -> {
@@ -358,47 +339,8 @@ public sealed interface Solver {
                       AnyChromosome.of(() -> layer3.k2().value()),
                       AnyChromosome.of(() -> layer3.p().p1()),
                       AnyChromosome.of(() -> layer3.p().p2mp1()),
-                      AnyChromosome.of(dp::p1)
-                  );
-                }
-                else {
-                  throw new IllegalArgumentException("Unexpected value: " + model);
-                }
-              });
-          case Model.Layer3Absolute layer3Absolute ->
-              throw new IllegalArgumentException("Unexpected value: " + layer3Absolute);
-          case Model.Layer3AbsoluteDh(Model.Layer3Absolute layer3Extremal, Model.P dpExtremal) -> InvertibleCodec.of(
-              () -> Genotype.of(
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(1.35, layer3Extremal.rho1())),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(layer3Extremal.rho2(), 20.0)),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(1.35, layer3Extremal.rho3())),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(1, layer3Extremal.p().p1() + 1)),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(1, layer3Extremal.p().p2mp1() + 1)),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextInt(0, dpExtremal.p1() + 1))
-              ),
-              chromosomes -> {
-                Model.Layer3Absolute layer3Absolute = new Model.Layer3Absolute(
-                    round6(chromosomes.get(0).gene().allele().doubleValue()),
-                    round6(chromosomes.get(1).gene().allele().doubleValue()),
-                    round6(chromosomes.get(2).gene().allele().doubleValue()),
-                    layer3Extremal.hStep(),
-                    new Model.P(chromosomes.get(3).gene().allele().intValue(), chromosomes.get(4).gene().allele().intValue())
-                );
-                int p1 = chromosomes.get(5).gene().allele().intValue();
-                int p2mp1 = dpExtremal.pSum() - p1;
-                return new Model.Layer3AbsoluteDh(layer3Absolute, new Model.P(p1, p2mp1));
-              },
-              model -> {
-                if (model instanceof Model.Layer3AbsoluteDh(
-                    Model.Layer3Absolute layer3, Model.P dp
-                )) {
-                  return Genotype.of(
-                      AnyChromosome.of(layer3::rho1),
-                      AnyChromosome.of(layer3::rho2),
-                      AnyChromosome.of(layer3::rho3),
-                      AnyChromosome.of(() -> layer3.p().p1()),
-                      AnyChromosome.of(() -> layer3.p().p2mp1()),
-                      AnyChromosome.of(dp::p1)
+                      AnyChromosome.of(dp::p1),
+                      AnyChromosome.of(dp::p2mp1)
                   );
                 }
                 else {
@@ -409,16 +351,19 @@ public sealed interface Solver {
         };
       }
 
-      private static double round6(double val) {
-        return Math.round(val * 1000_000.0) / 1000_000.0;
+      private static double round3(double x) {
+        return BigDecimal.valueOf(x).setScale(3, RoundingMode.HALF_EVEN).doubleValue();
+      }
+
+      private static double round6(double x) {
+        return BigDecimal.valueOf(x).setScale(6, RoundingMode.HALF_EVEN).doubleValue();
       }
 
       private static Object geometryKey(Model model) {
-        return switch (model) {
-          case Model.Layer3AbsoluteDh(Model.Layer3Absolute l3, Model.P dp) -> List.of(l3.p(), dp);
-          case Model.Layer3RelativeDh(Model.Layer3Relative l3, Model.P dp) -> List.of(l3.p(), dp);
-          default -> model;
-        };
+        if (model instanceof Model.Layer3RelativeDh(_, Model.P dp)) {
+          return dp;
+        }
+        return model;
       }
 
       private Solution innerSolve(FitnessProvider.Alpha alpha) {
@@ -463,6 +408,7 @@ public sealed interface Solver {
                   Model m = modelFactory.decode(p.genotype());
                   return new Solution(alpha, fitness.apply(m), m);
                 })
+                .filter(s -> Double.isFinite(s.fitness.value()))
                 .sorted(Comparator.comparingDouble(s -> s.fitness.value()))
                 .collect(Collectors.collectingAndThen(
                     Collectors.toMap(
@@ -473,6 +419,10 @@ public sealed interface Solver {
                     ),
                     m -> m.values().stream().limit(5).toList()
                 ));
+
+            LOGGER.atDebug().addKeyValue("topDistinctCandidates", topDistinctCandidates.size()).log(() ->
+                topDistinctCandidates.stream().map(s -> "{%s; %s}".formatted(s.fitness, geometryKey(s.model)))
+                    .collect(Collectors.joining(Strings.SEMICOLON)));
 
             // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
             for (Solution candidate : topDistinctCandidates) {

@@ -25,7 +25,7 @@ sealed interface FitnessProvider extends Function<FitnessProvider.Alpha, Functio
   }
 
   record Fitness(double value, double misfit) {
-    public static final Fitness MAX = new Fitness(Double.MAX_VALUE / 2, Double.MAX_VALUE / 2);
+    public static final Fitness MAX = new Fitness(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
 
     public Fitness {
       if (value < 0) {

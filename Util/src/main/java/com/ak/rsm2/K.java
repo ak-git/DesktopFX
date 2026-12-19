@@ -36,7 +36,7 @@ public sealed interface K {
 
   record KRecord(double value) implements K {
     public KRecord {
-      value = Math.clamp(Math.round(value * 1000.0) / 1000.0, -1.0, 1.0);
+      value = Math.clamp(value, -1.0, 1.0);
     }
 
     @Override
