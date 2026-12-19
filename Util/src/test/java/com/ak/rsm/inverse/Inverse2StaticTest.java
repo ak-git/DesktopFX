@@ -1,6 +1,6 @@
 package com.ak.rsm.inverse;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.rsm.measurement.Measurement;
 import com.ak.rsm.measurement.TetrapolarDerivativeMeasurement;
 import com.ak.rsm.measurement.TetrapolarMeasurement;
@@ -69,8 +69,8 @@ class Inverse2StaticTest {
         arguments(
             TetrapolarMeasurement.milli(absErrorMilli).system2(10.0).rho1(1.0).rho2(rho2).h(hmm),
             new RelativeMediumLayers(
-                ValuePair.Name.K12.of(0.6, 0.0010),
-                ValuePair.Name.H_L.of(0.25, 0.00039)
+                ModelVariable.Name.K12.of(0.6, 0.0010),
+                ModelVariable.Name.H_L.of(0.25, 0.00039)
             )
         ),
         arguments(
@@ -79,8 +79,8 @@ class Inverse2StaticTest {
                     .stream().mapToDouble(Resistance::ohms).toArray()
             ),
             new RelativeMediumLayers(
-                ValuePair.Name.K12.of(0.599, 0.0010),
-                ValuePair.Name.H_L.of(0.2496, 0.00039)
+                ModelVariable.Name.K12.of(0.599, 0.0010),
+                ModelVariable.Name.H_L.of(0.2496, 0.00039)
             )
         )
     );
@@ -105,32 +105,32 @@ class Inverse2StaticTest {
         // system 1
         arguments(
             List.of(TetrapolarMeasurement.ofMilli(0.1).system(10.0, 20.0).rho(9.0)),
-            new ValuePair[] {
-                ValuePair.Name.RHO.of(9.0, 0.27),
-                ValuePair.Name.RHO_1.of(9.0, 0.27),
-                ValuePair.Name.RHO_2.of(9.0, 0.27),
-                ValuePair.Name.H.of(Double.NaN, Double.NaN)
+            new ModelVariable[] {
+                ModelVariable.Name.RHO.of(9.0, 0.27),
+                ModelVariable.Name.RHO_1.of(9.0, 0.27),
+                ModelVariable.Name.RHO_2.of(9.0, 0.27),
+                ModelVariable.Name.H.of(Double.NaN, Double.NaN)
             }
         ),
         // system 4 gets fewer errors
         arguments(
             TetrapolarMeasurement.milli(absErrorMilli).system4(10.0).rho1(1.0).rho2(4.0).h(hmm),
-            new ValuePair[] {
-                ValuePair.Name.RHO.of(1.6267, 0.00012),
-                ValuePair.Name.RHO_1.of(1.0, 0.00073),
-                ValuePair.Name.RHO_2.of(4.0, 0.012),
-                ValuePair.Name.H.of(Metrics.Length.MILLI.to(hmm, METRE), Metrics.Length.MILLI.to(0.0098, METRE))
+            new ModelVariable[] {
+                ModelVariable.Name.RHO.of(1.6267, 0.00012),
+                ModelVariable.Name.RHO_1.of(1.0, 0.00073),
+                ModelVariable.Name.RHO_2.of(4.0, 0.012),
+                ModelVariable.Name.H.of(Metrics.Length.MILLI.to(hmm, METRE), Metrics.Length.MILLI.to(0.0098, METRE))
             }
         ),
         // system 2 gets more errors
         arguments(
             TetrapolarDerivativeMeasurement.milli(absErrorMilli).dh(DeltaH.NULL).system2(10.0)
                 .rho(1.4441429093546185, 1.6676102911913226, -3.0215753166196184, -3.49269170918376),
-            new ValuePair[] {
-                ValuePair.Name.RHO.of(1.5845, 0.00018),
-                ValuePair.Name.RHO_1.of(1.0, 0.0011),
-                ValuePair.Name.RHO_2.of(4.0, 0.017),
-                ValuePair.Name.H.of(Metrics.Length.MILLI.to(hmm, METRE), Metrics.Length.MILLI.to(0.012, METRE))
+            new ModelVariable[] {
+                ModelVariable.Name.RHO.of(1.5845, 0.00018),
+                ModelVariable.Name.RHO_1.of(1.0, 0.0011),
+                ModelVariable.Name.RHO_2.of(4.0, 0.017),
+                ModelVariable.Name.H.of(Metrics.Length.MILLI.to(hmm, METRE), Metrics.Length.MILLI.to(0.012, METRE))
             }
         )
     );
@@ -138,7 +138,7 @@ class Inverse2StaticTest {
 
   @ParameterizedTest
   @MethodSource("absolute")
-  void testInverseAbsolute(Collection<? extends Measurement> measurements, ValuePair[] expected) {
+  void testInverseAbsolute(Collection<? extends Measurement> measurements, ModelVariable[] expected) {
     var medium = StaticAbsolute.LAYER_2.apply(measurements);
     assertAll(medium.toString(),
         () -> assertThat(medium.rho()).isEqualTo(expected[0]),

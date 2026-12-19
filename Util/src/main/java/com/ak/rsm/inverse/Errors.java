@@ -1,6 +1,6 @@
 package com.ak.rsm.inverse;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.rsm.apparent.Apparent2Rho;
 import com.ak.rsm.relative.RelativeMediumLayers;
 import com.ak.rsm.resistance.*;
@@ -101,7 +101,7 @@ public interface Errors extends UnaryOperator<RelativeMediumLayers> {
       private static final BinaryOperator<RelativeMediumLayers> MAX_ERROR = (v1, v2) -> {
         double kEMax = Math.max(v1.k().absError(), v2.k().absError());
         double hToLEMax = Math.max(v1.hToL().absError(), v2.hToL().absError());
-        return new RelativeMediumLayers(ValuePair.Name.K12.of(v1.k().value(), kEMax), ValuePair.Name.H_L.of(v1.hToL().value(), hToLEMax));
+        return new RelativeMediumLayers(ModelVariable.Name.K12.of(v1.k().value(), kEMax), ModelVariable.Name.H_L.of(v1.hToL().value(), hToLEMax));
       };
 
       @Override
@@ -141,8 +141,8 @@ public interface Errors extends UnaryOperator<RelativeMediumLayers> {
               DecompositionSolver solver = new SingularValueDecomposition(new Array2DRowRealMatrix(a)).getSolver();
               double[] kwErrors = solver.solve(new ArrayRealVector(b)).toArray();
               return new RelativeMediumLayers(
-                  ValuePair.Name.K12.of(layers.k().value(), kwErrors[0]),
-                  ValuePair.Name.H_L.of(layers.hToL().value(), kwErrors[1])
+                  ModelVariable.Name.K12.of(layers.k().value(), kwErrors[0]),
+                  ModelVariable.Name.H_L.of(layers.hToL().value(), kwErrors[1])
               );
             })
             .reduce(MAX_ERROR).orElseThrow();

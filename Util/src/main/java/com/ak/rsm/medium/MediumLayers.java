@@ -1,9 +1,9 @@
 package com.ak.rsm.medium;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 
 public interface MediumLayers {
-  ValuePair rho();
+  ModelVariable rho();
 
   double[] getRMS();
 }

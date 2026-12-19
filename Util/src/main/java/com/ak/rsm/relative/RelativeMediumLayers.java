@@ -1,6 +1,6 @@
 package com.ak.rsm.relative;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.rsm.system.Layers;
 import com.ak.util.Strings;
 
@@ -8,12 +8,12 @@ import java.util.Arrays;
 import java.util.function.DoublePredicate;
 import java.util.stream.Stream;
 
-public record RelativeMediumLayers(ValuePair k, ValuePair hToL) {
+public record RelativeMediumLayers(ModelVariable k, ModelVariable hToL) {
   public static final RelativeMediumLayers SINGLE_LAYER = new RelativeMediumLayers(0.0, Double.NaN);
   public static final RelativeMediumLayers NAN = new RelativeMediumLayers(Double.NaN, Double.NaN);
 
   public RelativeMediumLayers(double k, double hToL) {
-    this(ValuePair.Name.K12.of(k, 0.0), ValuePair.Name.H_L.of(Math.abs(hToL), 0.0));
+    this(ModelVariable.Name.K12.of(k, 0.0), ModelVariable.Name.H_L.of(Math.abs(hToL), 0.0));
   }
 
   public RelativeMediumLayers(double[] kw) {
@@ -26,7 +26,7 @@ public record RelativeMediumLayers(ValuePair k, ValuePair hToL) {
   }
 
   public int size() {
-    return Stream.of(k, hToL).mapToDouble(ValuePair::value)
+    return Stream.of(k, hToL).mapToDouble(ModelVariable::value)
         .anyMatch(((DoublePredicate) Double::isNaN).or(x -> Double.compare(x, 0.0) == 0)) ? 1 : 2;
   }
 

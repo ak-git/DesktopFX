@@ -1,6 +1,6 @@
 package com.ak.rsm2;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.util.Metrics;
 import com.ak.util.Numbers;
 import org.assertj.core.api.Assertions;
@@ -280,7 +280,7 @@ class SolverTest {
                 double apparent1 = Resistivity.of(systems.getFirst()).apparent(r1);
                 double apparent2 = Resistivity.of(systems.getLast()).apparent(r2);
                 LOGGER.atDebug().log(() -> DoubleStream.of(apparent1, apparent2)
-                    .mapToObj(x -> ValuePair.Name.RHO.of(x, 0.0).toString()).collect(Collectors.joining("; "))
+                    .mapToObj(x -> ModelVariable.Name.RHO.of(x, 0.0).toString()).collect(Collectors.joining("; "))
                 );
             double hStep = Metrics.Length.MILLI.toSI(0.002);
             int p1 = BigDecimal.valueOf(Metrics.Length.MILLI.toSI(hDiff / 2.0) / hStep).setScale(0, RoundingMode.DOWN).intValue();

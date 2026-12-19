@@ -1,6 +1,6 @@
 package com.ak.rsm.measurement;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.rsm.resistance.TetrapolarResistance;
 import com.ak.rsm.system.InexactTetrapolarSystem;
 import com.ak.rsm.system.RelativeTetrapolarSystem;
@@ -16,13 +16,13 @@ import static tech.units.indriya.unit.Units.OHM;
 
 public record TetrapolarMeasurement(InexactTetrapolarSystem toInexact,
                                     double resistivity) implements Measurement {
-  private static final Function<Measurement, ValuePair> TO_VALUE =
-      m -> ValuePair.Name.RHO_1.of(m.resistivity(), m.resistivity() * m.toInexact().getApparentRelativeError());
+  private static final Function<Measurement, ModelVariable> TO_VALUE =
+      m -> ModelVariable.Name.RHO_1.of(m.resistivity(), m.resistivity() * m.toInexact().getApparentRelativeError());
 
   @Override
   public String toString() {
     return "%s; R = %.3f %s; %s"
-        .formatted(toInexact, ohms(), OHM, ValuePair.Name.RHO.of(resistivity, resistivity * toInexact.getApparentRelativeError()));
+        .formatted(toInexact, ohms(), OHM, ModelVariable.Name.RHO.of(resistivity, resistivity * toInexact.getApparentRelativeError()));
   }
 
   @Override

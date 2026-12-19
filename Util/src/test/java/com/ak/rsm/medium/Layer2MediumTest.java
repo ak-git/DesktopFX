@@ -1,6 +1,6 @@
 package com.ak.rsm.medium;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.rsm.measurement.DerivativeMeasurement;
 import com.ak.rsm.measurement.Measurement;
 import com.ak.rsm.measurement.TetrapolarDerivativeMeasurement;
@@ -29,15 +29,15 @@ class Layer2MediumTest {
     return Stream.of(
         arguments(
             new Layer2Medium(measurements, new RelativeMediumLayers(
-                ValuePair.Name.K12.of(0.6, 0.01),
-                ValuePair.Name.H_L.of(0.2, 0.01))
+                ModelVariable.Name.K12.of(0.6, 0.01),
+                ModelVariable.Name.H_L.of(0.2, 0.01))
             ),
             new double[] {0.0522, 0.0287, 0.1149, Metrics.Length.MILLI.to(7.0 * 3 * 0.2, METRE)}
         ),
         arguments(
             new Layer2Medium(measurements, new RelativeMediumLayers(
-                ValuePair.Name.K12.of(-0.6, 0.001),
-                ValuePair.Name.H_L.of(0.1, 0.001))
+                ModelVariable.Name.K12.of(-0.6, 0.001),
+                ModelVariable.Name.H_L.of(0.1, 0.001))
             ),
             new double[] {0.0522, 0.1601, 0.0400, Metrics.Length.MILLI.to(7.0 * 3 * 0.1, METRE)}
         ),
@@ -58,15 +58,15 @@ class Layer2MediumTest {
     return Stream.of(
         arguments(
             new Layer2Medium(measurements, new RelativeMediumLayers(
-                ValuePair.Name.K12.of(0.6, 0.01),
-                ValuePair.Name.H_L.of(0.2, 0.01))
+                ModelVariable.Name.K12.of(0.6, 0.01),
+                ModelVariable.Name.H_L.of(0.2, 0.01))
             ),
             new double[] {0.0522, 0.0291, 0.1166, Metrics.Length.MILLI.to(7.0 * 3 * 0.2, METRE)}
         ),
         arguments(
             new Layer2Medium(measurements, new RelativeMediumLayers(
-                ValuePair.Name.K12.of(-0.6, 0.001),
-                ValuePair.Name.H_L.of(0.1, 0.001))
+                ModelVariable.Name.K12.of(-0.6, 0.001),
+                ModelVariable.Name.H_L.of(0.1, 0.001))
             ),
             new double[] {0.0522, 0.1418, 0.0354, Metrics.Length.MILLI.to(7.0 * 3 * 0.1, METRE)}
         ),

@@ -1,8 +1,8 @@
 package com.ak.rsm.inverse;
 
 import com.ak.csv.CSVLineFileBuilder;
+import com.ak.math.ModelVariable;
 import com.ak.math.Simplex;
-import com.ak.math.ValuePair;
 import com.ak.rsm.apparent.Apparent3Rho;
 import com.ak.rsm.measurement.DerivativeMeasurement;
 import com.ak.rsm.measurement.TetrapolarDerivativeMeasurement;
@@ -88,25 +88,25 @@ class Inverse3Test {
     Regularization.Interval regularization = Regularization.Interval.ZERO_MAX_LOG;
     Function<Collection<InexactTetrapolarSystem>, Regularization> regularizationFunction = regularization.of(1.0);
     Layer2Medium layer2Medium = DynamicAbsolute.ofLayer2(dm, regularizationFunction);
-    ValuePair h = layer2Medium.h();
+    ModelVariable h = layer2Medium.h();
     LOGGER.info("{}\n{}", regularizationFunction, layer2Medium);
 
     assertThatNoException().isThrownBy(() -> {
       int scale = 2;
       double dh1 = DynamicInverse.dH(dm);
       double hStep = Math.abs(dh1 / scale);
-      LOGGER.info("3-layer step {}", ValuePair.Name.H.of(hStep, 0.0));
+      LOGGER.info("3-layer step {}", ModelVariable.Name.H.of(hStep, 0.0));
 
-          ValuePair.Name[] keys = {
-              ValuePair.Name.RHO_1, ValuePair.Name.RHO_2, ValuePair.Name.RHO_3,
-              ValuePair.Name.K12, ValuePair.Name.K23, ValuePair.Name.ERR
+      ModelVariable.Name[] keys = {
+          ModelVariable.Name.RHO_1, ModelVariable.Name.RHO_2, ModelVariable.Name.RHO_3,
+          ModelVariable.Name.K12, ModelVariable.Name.K23, ModelVariable.Name.ERR
           };
 
-          CSVLineFileBuilder<ValuePair[]> csvBuilder = CSVLineFileBuilder
+      CSVLineFileBuilder<ModelVariable[]> csvBuilder = CSVLineFileBuilder
               .of((vdh2, vh1) -> {
-                ValuePair h1 = ValuePair.Name.H1.of(vh1, 0.0);
-                ValuePair h2 = ValuePair.Name.H2.of(vh1 + vdh2, 0.0);
-                ValuePair dh2 = ValuePair.Name.DH2.of(vdh2, 0.0);
+                ModelVariable h1 = ModelVariable.Name.H1.of(vh1, 0.0);
+                ModelVariable h2 = ModelVariable.Name.H2.of(vh1 + vdh2, 0.0);
+                ModelVariable dh2 = ModelVariable.Name.DH2.of(vdh2, 0.0);
 
                 double[] p = Stream.of(h1, dh2).mapToDouble(x -> x.value() / hStep).toArray();
 
@@ -123,17 +123,17 @@ class Inverse3Test {
 
                 double[] kpp = optimized.getPoint();
                 var rho1 = getRho1(dm, kpp, hStep);
-                var rho2 = ValuePair.Name.RHO_2.of(rho1.value() / Layers.getRho1ToRho2(kpp[0]), 0.0);
-                var rho3 = ValuePair.Name.RHO_3.of(rho2.value() / Layers.getRho1ToRho2(kpp[1]), 0.0);
-                ValuePair k12 = ValuePair.Name.K12.of(kpp[0], 0.0);
-                ValuePair k23 = ValuePair.Name.K23.of(kpp[1], 0.0);
-                ValuePair err = ValuePair.Name.ERR.of(optimized.getValue(), 0.0);
+                var rho2 = ModelVariable.Name.RHO_2.of(rho1.value() / Layers.getRho1ToRho2(kpp[0]), 0.0);
+                var rho3 = ModelVariable.Name.RHO_3.of(rho2.value() / Layers.getRho1ToRho2(kpp[1]), 0.0);
+                ModelVariable k12 = ModelVariable.Name.K12.of(kpp[0], 0.0);
+                ModelVariable k23 = ModelVariable.Name.K23.of(kpp[1], 0.0);
+                ModelVariable err = ModelVariable.Name.ERR.of(optimized.getValue(), 0.0);
 
                 LOGGER.info(
                     Stream.of(h1, dh2, h2, err, k12, k23, rho1, rho2, rho3)
-                        .map(ValuePair::toString).collect(Collectors.joining(Strings.SEMICOLON))
+                        .map(ModelVariable::toString).collect(Collectors.joining(Strings.SEMICOLON))
                 );
-                return new ValuePair[] {rho1, rho2, rho3, k12, k23, err};
+                return new ModelVariable[] {rho1, rho2, rho3, k12, k23, err};
               })
               .xStream(() -> DoubleStream.iterate(hStep, x -> x < h.value() * 2, x -> x * 2))
               .yStream(() -> DoubleStream.iterate(hStep, x -> x < h.value() * 2, x -> x * 2));
@@ -150,7 +150,7 @@ class Inverse3Test {
     );
   }
 
-  private static ValuePair getRho1(Collection<? extends DerivativeMeasurement> measurements, double[] kw, double hStep) {
+  private static ModelVariable getRho1(Collection<? extends DerivativeMeasurement> measurements, double[] kw, double hStep) {
     return measurements.stream()
         .map(measurement -> {
           TetrapolarSystem s = measurement.system();
@@ -160,8 +160,8 @@ class Inverse3Test {
                   hStep / s.lCC(),
                   Numbers.toInt(kw[2]), Numbers.toInt(kw[3])
               );
-          return ValuePair.Name.RHO_1.of(measurement.resistivity() / normApparent, 0.0);
+          return ModelVariable.Name.RHO_1.of(measurement.resistivity() / normApparent, 0.0);
         })
-        .reduce(ValuePair::mergeWith).orElseThrow();
+        .reduce(ModelVariable::mergeWith).orElseThrow();
   }
 }

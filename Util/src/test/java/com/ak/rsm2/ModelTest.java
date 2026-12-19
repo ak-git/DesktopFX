@@ -1,6 +1,6 @@
 package com.ak.rsm2;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.util.Metrics;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,8 +45,8 @@ class ModelTest {
           () -> assertThat(layer2Relative.k().value()).isBetween(-1.0, 1.0),
           () -> assertThat(layer2Relative.h()).isNotNegative(),
           () -> assertThat(layer2Relative.toString()).contains(
-              Stream.of(ValuePair.Name.K12.of(k.value(), 0.0), ValuePair.Name.H.of(h, 0.0))
-                  .map(ValuePair::toString).collect(Collectors.joining("; "))
+              Stream.of(ModelVariable.Name.K12.of(k.value(), 0.0), ModelVariable.Name.H.of(h, 0.0))
+                  .map(ModelVariable::toString).collect(Collectors.joining("; "))
           )
       );
     }
@@ -79,9 +79,9 @@ class ModelTest {
           () -> assertThat(layer2Relative.dh()).isEqualTo(dh),
           () -> assertThat(layer2Relative.toString())
               .contains(
-                  Stream.of(ValuePair.Name.K12.of(k.value(), 0.0), ValuePair.Name.H.of(h, 0.0))
-                      .map(ValuePair::toString).collect(Collectors.joining("; "))
-              ).contains(ValuePair.Name.DH.of(dh, 0.0).toString())
+                  Stream.of(ModelVariable.Name.K12.of(k.value(), 0.0), ModelVariable.Name.H.of(h, 0.0))
+                      .map(ModelVariable::toString).collect(Collectors.joining("; "))
+              ).contains(ModelVariable.Name.DH.of(dh, 0.0).toString())
       );
     }
 
@@ -116,12 +116,12 @@ class ModelTest {
           () -> assertThat(layer3.p().pSum()).isEqualTo(layer3.p().p1() + layer3.p().p2mp1()),
           () -> assertThat(layer3.toString()).contains(
               Stream.of(
-                      ValuePair.Name.K12.of(k1.value(), 0.0),
-                      ValuePair.Name.K23.of(k2.value(), 0.0),
-                      ValuePair.Name.H1.of(h1, 0.0),
-                      ValuePair.Name.H2.of(h1 + h2mh1, 0.0)
+                      ModelVariable.Name.K12.of(k1.value(), 0.0),
+                      ModelVariable.Name.K23.of(k2.value(), 0.0),
+                      ModelVariable.Name.H1.of(h1, 0.0),
+                      ModelVariable.Name.H2.of(h1 + h2mh1, 0.0)
                   )
-                  .map(ValuePair::toString).collect(Collectors.joining("; "))
+                  .map(ModelVariable::toString).collect(Collectors.joining("; "))
           )
       );
     }
@@ -168,19 +168,19 @@ class ModelTest {
           () -> assertThat(layer3.dp().pSum()).isEqualTo(layer3.dp().p1() + layer3.dp().p2mp1()),
           () -> assertThat(layer3.toString()).contains(
               Stream.of(
-                      ValuePair.Name.K12.of(k1.value(), 0.0),
-                      ValuePair.Name.K23.of(k2.value(), 0.0),
-                      ValuePair.Name.H1.of(h1, 0.0),
-                      ValuePair.Name.H2.of(h1 + h2mh1, 0.0)
+                      ModelVariable.Name.K12.of(k1.value(), 0.0),
+                      ModelVariable.Name.K23.of(k2.value(), 0.0),
+                      ModelVariable.Name.H1.of(h1, 0.0),
+                      ModelVariable.Name.H2.of(h1 + h2mh1, 0.0)
                   )
-                  .map(ValuePair::toString).collect(Collectors.joining("; "))
+                  .map(ModelVariable::toString).collect(Collectors.joining("; "))
           ),
           () -> assertThat(layer3.toString()).contains(
               Stream.of(
-                      ValuePair.Name.DH1.of(dh1, 0.0),
-                      ValuePair.Name.DH2.of(dh1 + dh2mh1, 0.0)
+                      ModelVariable.Name.DH1.of(dh1, 0.0),
+                      ModelVariable.Name.DH2.of(dh1 + dh2mh1, 0.0)
                   )
-                  .map(ValuePair::toString).collect(Collectors.joining("; "))
+                  .map(ModelVariable::toString).collect(Collectors.joining("; "))
           )
       );
     }

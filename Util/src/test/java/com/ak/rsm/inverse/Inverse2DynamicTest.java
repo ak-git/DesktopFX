@@ -1,6 +1,6 @@
 package com.ak.rsm.inverse;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.rsm.apparent.Apparent2Rho;
 import com.ak.rsm.measurement.DerivativeMeasurement;
 import com.ak.rsm.measurement.TetrapolarDerivativeMeasurement;
@@ -65,8 +65,8 @@ class Inverse2DynamicTest {
         arguments(
             TetrapolarDerivativeMeasurement.milli(absErrorMilli).dh(dhMilli).system2(10.0).rho1(rho1).rho2(rho2).h(hmm),
             new RelativeMediumLayers(
-                ValuePair.Name.K12.of(k, 0.00011),
-                ValuePair.Name.H_L.of(0.25, 0.000035)
+                ModelVariable.Name.K12.of(k, 0.00011),
+                ModelVariable.Name.H_L.of(0.25, 0.000035)
             )
         ),
         arguments(
@@ -77,8 +77,8 @@ class Inverse2DynamicTest {
                 ).mapToDouble(Resistance::ohms).toArray()
             ),
             new RelativeMediumLayers(
-                ValuePair.Name.K12.of(k + 0.00011, 0.00011),
-                ValuePair.Name.H_L.of(0.25 + 0.000035, 0.000035)
+                ModelVariable.Name.K12.of(k + 0.00011, 0.00011),
+                ModelVariable.Name.H_L.of(0.25 + 0.000035, 0.000035)
             )
         )
     );
@@ -106,22 +106,22 @@ class Inverse2DynamicTest {
         // system 4 gets fewer errors
         arguments(
             TetrapolarDerivativeMeasurement.milli(absErrorMilli).dh(dHmm).system4(10.0).rho1(1.0).rho2(4.0).h(hmm),
-            new ValuePair[] {
-                ValuePair.Name.RHO.of(1.6267, 0.00012),
-                ValuePair.Name.RHO_1.of(0.99789, 0.000063),
-                ValuePair.Name.RHO_2.of(3.991, 0.0011),
-                ValuePair.Name.H.of(Metrics.Length.MILLI.to(7.4997, METRE), Metrics.Length.MILLI.to(0.00085, METRE))
+            new ModelVariable[] {
+                ModelVariable.Name.RHO.of(1.6267, 0.00012),
+                ModelVariable.Name.RHO_1.of(0.99789, 0.000063),
+                ModelVariable.Name.RHO_2.of(3.991, 0.0011),
+                ModelVariable.Name.H.of(Metrics.Length.MILLI.to(7.4997, METRE), Metrics.Length.MILLI.to(0.00085, METRE))
             }
         ),
         // system 2 gets more errors
         arguments(
             TetrapolarDerivativeMeasurement.milli(absErrorMilli).dh(DeltaH.NULL).system2(10.0)
                 .rho(1.4441429093546185, 1.6676102911913226, -3.0215753166196184, -3.49269170918376),
-            new ValuePair[] {
-                ValuePair.Name.RHO.of(1.5845, 0.00018),
-                ValuePair.Name.RHO_1.of(1.0, 0.00010),
-                ValuePair.Name.RHO_2.of(3.999, 0.0018),
-                ValuePair.Name.H.of(Metrics.Length.MILLI.to(7.499, METRE), Metrics.Length.MILLI.to(0.0011, METRE))
+            new ModelVariable[] {
+                ModelVariable.Name.RHO.of(1.5845, 0.00018),
+                ModelVariable.Name.RHO_1.of(1.0, 0.00010),
+                ModelVariable.Name.RHO_2.of(3.999, 0.0018),
+                ModelVariable.Name.H.of(Metrics.Length.MILLI.to(7.499, METRE), Metrics.Length.MILLI.to(0.0011, METRE))
             }
         )
     );
@@ -129,7 +129,7 @@ class Inverse2DynamicTest {
 
   @ParameterizedTest
   @MethodSource("absolute")
-  void testInverseAbsolute(Collection<? extends DerivativeMeasurement> measurements, ValuePair[] expected) {
+  void testInverseAbsolute(Collection<? extends DerivativeMeasurement> measurements, ModelVariable[] expected) {
     var medium = DynamicAbsolute.ofLayer2(measurements, Regularization.Interval.ZERO_MAX_LOG.of(0.000_1));
     assertAll(medium.toString(),
         () -> assertThat(medium.rho()).isEqualTo(expected[0]),
@@ -261,7 +261,7 @@ class Inverse2DynamicTest {
   void testInverse(Collection<? extends DerivativeMeasurement> measurements, double alpha, double[] expected) {
     var medium = DynamicAbsolute.ofLayer2(measurements, Regularization.Interval.MAX_K.of(alpha));
 
-    ObjDoubleConsumer<ValuePair> checker = (valuePair, expectedValue) -> {
+    ObjDoubleConsumer<ModelVariable> checker = (valuePair, expectedValue) -> {
       if (Double.isNaN(expectedValue)) {
         assertThat(valuePair.value()).isNaN();
       }

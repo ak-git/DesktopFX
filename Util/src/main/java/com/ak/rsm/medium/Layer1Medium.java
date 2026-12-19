@@ -1,6 +1,6 @@
 package com.ak.rsm.medium;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.rsm.measurement.Measurement;
 import com.ak.rsm.prediction.Prediction;
 import com.ak.rsm.prediction.Predictions;
@@ -11,16 +11,16 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class Layer1Medium extends AbstractMediumLayers {
-  private final ValuePair rho;
+  private final ModelVariable rho;
 
   public Layer1Medium(Collection<? extends Measurement> measurements) {
     super(measurements);
     Measurement average = Measurement.average(measurements);
-    rho = ValuePair.Name.RHO.of(average.resistivity(), average.resistivity() * average.toInexact().getApparentRelativeError());
+    rho = ModelVariable.Name.RHO.of(average.resistivity(), average.resistivity() * average.toInexact().getApparentRelativeError());
   }
 
   @Override
-  public ValuePair rho() {
+  public ModelVariable rho() {
     return rho;
   }
 

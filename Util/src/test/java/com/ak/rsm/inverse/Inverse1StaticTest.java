@@ -1,6 +1,6 @@
 package com.ak.rsm.inverse;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.rsm.measurement.Measurement;
 import com.ak.rsm.measurement.TetrapolarDerivativeMeasurement;
 import com.ak.rsm.measurement.TetrapolarMeasurement;
@@ -27,25 +27,25 @@ class Inverse1StaticTest {
         // system 1
         arguments(
             List.of(TetrapolarMeasurement.ofMilli(0.1).system(10.0, 20.0).rho(9.0)),
-            ValuePair.Name.RHO.of(9.0, 0.27)
+            ModelVariable.Name.RHO.of(9.0, 0.27)
         ),
         // system 4 gets fewer errors
         arguments(
             TetrapolarMeasurement.milli(absErrorMilli).system4(10.0).rho1(1.0).rho2(4.0).h(hmm),
-            ValuePair.Name.RHO.of(1.6267, 0.00012)
+            ModelVariable.Name.RHO.of(1.6267, 0.00012)
         ),
         // system 2 gets more errors
         arguments(
             TetrapolarDerivativeMeasurement.milli(absErrorMilli).dh(DeltaH.NULL).system2(10.0)
                 .rho(1.4441429093546185, 1.6676102911913226, -3.0215753166196184, -3.49269170918376),
-            ValuePair.Name.RHO.of(1.5845, 0.00018)
+            ModelVariable.Name.RHO.of(1.5845, 0.00018)
         )
     );
   }
 
   @ParameterizedTest
   @MethodSource("absolute")
-  void testInverseAbsoluteLayer1(Collection<? extends Measurement> measurements, ValuePair expected) {
+  void testInverseAbsoluteLayer1(Collection<? extends Measurement> measurements, ModelVariable expected) {
     var medium = StaticAbsolute.LAYER_1.apply(measurements);
     assertThat(medium.rho()).withFailMessage(medium.toString()).isEqualTo(expected);
   }

@@ -1,6 +1,6 @@
 package com.ak.rsm.medium;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.rsm.apparent.Apparent2Rho;
 import com.ak.rsm.measurement.Measurement;
 import com.ak.rsm.measurement.TetrapolarDerivativeMeasurement;
@@ -23,7 +23,7 @@ import static tech.units.indriya.unit.Units.METRE;
 public final class Layer2Medium extends AbstractMediumLayers {
   private final RelativeMediumLayers kw;
   private final Layer1Medium layer1;
-  private final ValuePair rho1;
+  private final ModelVariable rho1;
   private final double dRho2;
   private final double baseL;
 
@@ -38,20 +38,20 @@ public final class Layer2Medium extends AbstractMediumLayers {
   }
 
   @Override
-  public ValuePair rho() {
+  public ModelVariable rho() {
     return layer1.rho();
   }
 
-  public ValuePair rho1() {
+  public ModelVariable rho1() {
     return rho1;
   }
 
-  public ValuePair rho2() {
-    return ValuePair.Name.RHO_2.of(rho1().value() / Layers.getRho1ToRho2(kw.k().value()), dRho2);
+  public ModelVariable rho2() {
+    return ModelVariable.Name.RHO_2.of(rho1().value() / Layers.getRho1ToRho2(kw.k().value()), dRho2);
   }
 
-  public ValuePair h() {
-    return ValuePair.Name.H.of(kw.hToL().value() * baseL, kw.hToL().absError() * baseL);
+  public ModelVariable h() {
+    return ModelVariable.Name.H.of(kw.hToL().value() * baseL, kw.hToL().absError() * baseL);
   }
 
   @Override
@@ -98,16 +98,16 @@ public final class Layer2Medium extends AbstractMediumLayers {
     ).orElseThrow();
   }
 
-  private ValuePair getRho1() {
+  private ModelVariable getRho1() {
     if (RelativeMediumLayers.SINGLE_LAYER.equals(kw)) {
-      ValuePair rho = rho();
-      return ValuePair.Name.RHO_1.of(rho.value(), rho.absError());
+      ModelVariable rho = rho();
+      return ModelVariable.Name.RHO_1.of(rho.value(), rho.absError());
     }
     else if (RelativeMediumLayers.NAN.equals(kw)) {
-      return ValuePair.Name.RHO_1.of(Double.NaN, Double.NaN);
+      return ModelVariable.Name.RHO_1.of(Double.NaN, Double.NaN);
     }
     return measurements().stream()
-        .<ValuePair>mapMulti((measurement, consumer) -> {
+        .<ModelVariable>mapMulti((measurement, consumer) -> {
           TetrapolarSystem s = measurement.system();
           RelativeMediumLayers layer2RelativeMedium = new RelativeMediumLayers(kw.k().value(), kw.hToL().value() * baseL / s.lCC());
 
@@ -115,17 +115,17 @@ public final class Layer2Medium extends AbstractMediumLayers {
           double fK = Math.abs(Apparent2Rho.newDerApparentByKDivRho1(s.relativeSystem()).applyAsDouble(kw) * kw.k().absError());
           double fPhi = Math.abs(Apparent2Rho.newDerApparentByPhiDivRho1(s.relativeSystem()).applyAsDouble(kw) * kw.hToL().absError());
           double rho1Value = measurement.resistivity() / normApparent;
-          consumer.accept(ValuePair.Name.RHO_1.of(rho1Value, ((fK + fPhi) / normApparent) * rho1Value));
+          consumer.accept(ModelVariable.Name.RHO_1.of(rho1Value, ((fK + fPhi) / normApparent) * rho1Value));
 
           if (measurement instanceof TetrapolarDerivativeMeasurement dm && !Double.isNaN(dm.derivativeResistivity())) {
             double normDer = Apparent2Rho.newDerApparentByPhiDivRho1(s.relativeSystem()).applyAsDouble(layer2RelativeMedium);
             double fKDer = Math.abs(Apparent2Rho.newSecondDerApparentByPhiKDivRho1(s.relativeSystem()).applyAsDouble(kw) * kw.k().absError());
             double fPhiDer = Math.abs(Apparent2Rho.newSecondDerApparentByPhiPhiDivRho1(s.relativeSystem()).applyAsDouble(kw) * kw.hToL().absError());
             double rho1Der = dm.derivativeResistivity() / normDer;
-            consumer.accept(ValuePair.Name.RHO_1.of(rho1Der, ((fKDer + fPhiDer) / normDer) * rho1Der));
+            consumer.accept(ModelVariable.Name.RHO_1.of(rho1Der, ((fKDer + fPhiDer) / normDer) * rho1Der));
           }
         })
-        .reduce(ValuePair::mergeWith).orElseThrow();
+        .reduce(ModelVariable::mergeWith).orElseThrow();
   }
 }
 

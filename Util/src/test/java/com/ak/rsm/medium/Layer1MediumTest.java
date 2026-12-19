@@ -1,6 +1,6 @@
 package com.ak.rsm.medium;
 
-import com.ak.math.ValuePair;
+import com.ak.math.ModelVariable;
 import com.ak.rsm.measurement.TetrapolarDerivativeMeasurement;
 import com.ak.rsm.measurement.TetrapolarMeasurement;
 import com.ak.rsm.resistance.DeltaH;
@@ -24,19 +24,19 @@ class Layer1MediumTest {
         arguments(
             new Layer1Medium(TetrapolarMeasurement.milli(0.1).system4(7.0)
                 .ofOhms(1.0, 2.0, 3.0, 4.0)),
-            ValuePair.Name.RHO.of(0.0654, 0.00072)
+            ModelVariable.Name.RHO.of(0.0654, 0.00072)
         ),
         arguments(
             new Layer1Medium(TetrapolarDerivativeMeasurement.milli(0.1).dh(DeltaH.H1.apply(0.1)).system4(7.0)
                 .ofOhms(1.0, 2.0, 3.0, 4.0, 1.1, 2.2, 3.3, 4.4)),
-            ValuePair.Name.RHO.of(0.0654, 0.00072)
+            ModelVariable.Name.RHO.of(0.0654, 0.00072)
         )
     );
   }
 
   @ParameterizedTest
   @MethodSource("layer1Medium")
-  void testRho(MediumLayers layers, ValuePair expected) {
+  void testRho(MediumLayers layers, ModelVariable expected) {
     assertAll(layers.toString(),
         () -> assertThat(layers.rho()).isEqualTo(expected)
     );
@@ -45,7 +45,7 @@ class Layer1MediumTest {
 
   @ParameterizedTest
   @MethodSource("layer1Medium")
-  void testToString(Layer1Medium layers, ValuePair expected) {
+  void testToString(Layer1Medium layers, ModelVariable expected) {
     assertAll(layers.toString(),
         () -> assertThat(layers.toString()).contains(expected.toString()),
         () -> {

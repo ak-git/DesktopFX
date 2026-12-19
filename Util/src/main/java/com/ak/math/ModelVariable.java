@@ -12,7 +12,7 @@ import static com.ak.util.Strings.SPACE;
 import static javax.measure.MetricPrefix.MILLI;
 import static tech.units.indriya.unit.Units.METRE;
 
-public class ValuePair {
+public class ModelVariable {
   public enum Name {
     NONE,
     RHO {
@@ -150,8 +150,8 @@ public class ValuePair {
       return base;
     }
 
-    public final ValuePair of(double value, double absError) {
-      return new ValuePair(this, value, absError);
+    public final ModelVariable of(double value, double absError) {
+      return new ModelVariable(this, value, absError);
     }
   }
 
@@ -159,7 +159,7 @@ public class ValuePair {
   private final double value;
   private final double absError;
 
-  private ValuePair(Name name, double value, double absError) {
+  private ModelVariable(Name name, double value, double absError) {
     this.name = Objects.requireNonNull(name);
     this.value = value;
     this.absError = Double.isNaN(value) ? Double.NaN : Math.abs(absError);
@@ -206,7 +206,7 @@ public class ValuePair {
     }
   }
 
-  public ValuePair mergeWith(ValuePair that) {
+  public ModelVariable mergeWith(ModelVariable that) {
     var sigma1Q = StrictMath.pow(absError, 2.0);
     var sigma2Q = StrictMath.pow(that.absError, 2.0);
     double k = 0.5;
@@ -215,7 +215,7 @@ public class ValuePair {
     }
     double avg = k * value + (1.0 - k) * that.value;
     double sigmaAvg = 1.0 / Math.sqrt((1.0 / sigma1Q + 1.0 / sigma2Q));
-    return new ValuePair(name, avg, sigmaAvg);
+    return new ModelVariable(name, avg, sigmaAvg);
   }
 
   @Override

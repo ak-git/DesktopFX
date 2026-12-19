@@ -1,7 +1,7 @@
 package com.ak.rsm.inverse;
 
+import com.ak.math.ModelVariable;
 import com.ak.math.Simplex;
-import com.ak.math.ValuePair;
 import com.ak.rsm.system.InexactTetrapolarSystem;
 import com.ak.util.Numbers;
 import com.ak.util.Strings;
@@ -81,7 +81,7 @@ public interface Regularization {
         @Override
         public String toString() {
           return "RegularizationFunction{%s, %s = %s}".formatted(name(), Strings.ALPHA,
-              ValuePair.format(alpha, ValuePair.afterZero(alpha / 10.0)));
+              ModelVariable.format(alpha, ModelVariable.afterZero(alpha / 10.0)));
         }
       };
     }

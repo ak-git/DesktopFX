@@ -1,7 +1,7 @@
 package com.ak.rsm.inverse;
 
+import com.ak.math.ModelVariable;
 import com.ak.math.Simplex;
-import com.ak.math.ValuePair;
 import com.ak.rsm.system.InexactTetrapolarSystem;
 import com.ak.rsm.system.TetrapolarSystem;
 import com.ak.util.Strings;
@@ -78,7 +78,7 @@ class RegularizationTest {
     DoubleStream.concat(DoubleStream.of(0.0), RANDOM.doubles(10, 0.01, 100.0))
         .forEach(a -> assertThat(interval.of(a))
             .hasToString("RegularizationFunction{%s, %s = %s}".formatted(interval, Strings.ALPHA,
-                ValuePair.format(a, ValuePair.afterZero(a / 10.0)))
+                ModelVariable.format(a, ModelVariable.afterZero(a / 10.0)))
             ));
   }
 }
