@@ -13,7 +13,7 @@ public record RelativeMediumLayers(ModelVariable k, ModelVariable hToL) {
   public static final RelativeMediumLayers NAN = new RelativeMediumLayers(Double.NaN, Double.NaN);
 
   public RelativeMediumLayers(double k, double hToL) {
-    this(ModelVariable.Name.K12.of(k, 0.0), ModelVariable.Name.H_L.of(Math.abs(hToL), 0.0));
+    this(ModelVariable.Name.K12.of(k), ModelVariable.Name.H_L.of(Math.abs(hToL)));
   }
 
   public RelativeMediumLayers(double[] kw) {

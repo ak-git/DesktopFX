@@ -223,5 +223,9 @@ public sealed interface ModelVariable {
     public final ModelVariable of(double value, double absError) {
       return new ModelVariableRecord(this, value, absError);
     }
+
+    public final ModelVariable of(double value) {
+      return new ModelVariableRecord(this, value, 0.0);
+    }
   }
 }

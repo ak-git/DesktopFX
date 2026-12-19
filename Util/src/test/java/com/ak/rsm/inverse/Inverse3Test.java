@@ -95,7 +95,7 @@ class Inverse3Test {
       int scale = 2;
       double dh1 = DynamicInverse.dH(dm);
       double hStep = Math.abs(dh1 / scale);
-      LOGGER.info("3-layer step {}", ModelVariable.Name.H.of(hStep, 0.0));
+      LOGGER.info("3-layer step {}", ModelVariable.Name.H.of(hStep));
 
       ModelVariable.Name[] keys = {
           ModelVariable.Name.RHO_1, ModelVariable.Name.RHO_2, ModelVariable.Name.RHO_3,
@@ -104,9 +104,9 @@ class Inverse3Test {
 
       CSVLineFileBuilder<ModelVariable[]> csvBuilder = CSVLineFileBuilder
               .of((vdh2, vh1) -> {
-                ModelVariable h1 = ModelVariable.Name.H1.of(vh1, 0.0);
-                ModelVariable h2 = ModelVariable.Name.H2.of(vh1 + vdh2, 0.0);
-                ModelVariable dh2 = ModelVariable.Name.DH2.of(vdh2, 0.0);
+                ModelVariable h1 = ModelVariable.Name.H1.of(vh1);
+                ModelVariable h2 = ModelVariable.Name.H2.of(vh1 + vdh2);
+                ModelVariable dh2 = ModelVariable.Name.DH2.of(vdh2);
 
                 double[] p = Stream.of(h1, dh2).mapToDouble(x -> x.value() / hStep).toArray();
 
@@ -123,11 +123,11 @@ class Inverse3Test {
 
                 double[] kpp = optimized.getPoint();
                 var rho1 = getRho1(dm, kpp, hStep);
-                var rho2 = ModelVariable.Name.RHO_2.of(rho1.value() / Layers.getRho1ToRho2(kpp[0]), 0.0);
-                var rho3 = ModelVariable.Name.RHO_3.of(rho2.value() / Layers.getRho1ToRho2(kpp[1]), 0.0);
-                ModelVariable k12 = ModelVariable.Name.K12.of(kpp[0], 0.0);
-                ModelVariable k23 = ModelVariable.Name.K23.of(kpp[1], 0.0);
-                ModelVariable err = ModelVariable.Name.ERR.of(optimized.getValue(), 0.0);
+                var rho2 = ModelVariable.Name.RHO_2.of(rho1.value() / Layers.getRho1ToRho2(kpp[0]));
+                var rho3 = ModelVariable.Name.RHO_3.of(rho2.value() / Layers.getRho1ToRho2(kpp[1]));
+                ModelVariable k12 = ModelVariable.Name.K12.of(kpp[0]);
+                ModelVariable k23 = ModelVariable.Name.K23.of(kpp[1]);
+                ModelVariable err = ModelVariable.Name.ERR.of(optimized.getValue());
 
                 LOGGER.info(
                     Stream.of(h1, dh2, h2, err, k12, k23, rho1, rho2, rho3)
@@ -160,7 +160,7 @@ class Inverse3Test {
                   hStep / s.lCC(),
                   Numbers.toInt(kw[2]), Numbers.toInt(kw[3])
               );
-          return ModelVariable.Name.RHO_1.of(measurement.resistivity() / normApparent, 0.0);
+          return ModelVariable.Name.RHO_1.of(measurement.resistivity() / normApparent);
         })
         .reduce(ModelVariable::mergeWith).orElseThrow();
   }

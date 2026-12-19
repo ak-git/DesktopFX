@@ -18,20 +18,20 @@ class RelativeMediumLayersTest {
   static Stream<Arguments> layer2Medium() {
     return Stream.of(
         arguments(new RelativeMediumLayers(1.0, Metrics.Length.MILLI.to(5.0, METRE)),
-            new ModelVariable[] {ModelVariable.Name.K12.of(1.0, 0.0), ModelVariable.Name.H_L.of(Metrics.Length.MILLI.to(5.0, METRE), 0.0)}
+            new ModelVariable[] {ModelVariable.Name.K12.of(1.0), ModelVariable.Name.H_L.of(Metrics.Length.MILLI.to(5.0, METRE))}
         ),
         arguments(
             new RelativeMediumLayers(new double[] {1.0, Double.POSITIVE_INFINITY}, Metrics.Length.MILLI.to(5.0, METRE)),
-            new ModelVariable[] {ModelVariable.Name.K12.of(1.0, 0.0), ModelVariable.Name.H_L.of(Metrics.Length.MILLI.to(5.0, METRE), 0.0)}
+            new ModelVariable[] {ModelVariable.Name.K12.of(1.0), ModelVariable.Name.H_L.of(Metrics.Length.MILLI.to(5.0, METRE))}
         ),
         arguments(
             new RelativeMediumLayers(new double[] {-1.0, Metrics.Length.MILLI.to(5.0, METRE)}),
-            new ModelVariable[] {ModelVariable.Name.K12.of(-1.0, 0.0), ModelVariable.Name.H_L.of(Metrics.Length.MILLI.to(5.0, METRE), 0.0)}
+            new ModelVariable[] {ModelVariable.Name.K12.of(-1.0), ModelVariable.Name.H_L.of(Metrics.Length.MILLI.to(5.0, METRE))}
         ),
         arguments(
-            new RelativeMediumLayers(ModelVariable.Name.NONE.of(1.0, 0.0),
+            new RelativeMediumLayers(ModelVariable.Name.NONE.of(1.0),
                 ModelVariable.Name.NONE.of(Metrics.Length.MILLI.to(5.0, METRE), Metrics.Length.MILLI.to(0.1, METRE))),
-            new ModelVariable[] {ModelVariable.Name.NONE.of(1.0, 0.0),
+            new ModelVariable[] {ModelVariable.Name.NONE.of(1.0),
                 ModelVariable.Name.NONE.of(Metrics.Length.MILLI.to(5.0, METRE), Metrics.Length.MILLI.to(0.1, METRE))}
         )
     );

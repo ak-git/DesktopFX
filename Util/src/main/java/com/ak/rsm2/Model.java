@@ -27,7 +27,7 @@ public sealed interface Model {
 
       @Override
       public String toString() {
-        return Stream.of(ModelVariable.Name.K12.of(k.value(), 0.0), ModelVariable.Name.H.of(h, 0.0))
+        return Stream.of(ModelVariable.Name.K12.of(k.value()), ModelVariable.Name.H.of(h))
             .map(Objects::toString).collect(Collectors.joining("; ", "Layer2{", "}"));
       }
     }
@@ -49,7 +49,7 @@ public sealed interface Model {
 
       @Override
       public String toString() {
-        return Stream.of(relative, ModelVariable.Name.DH.of(dh, 0.0))
+        return Stream.of(relative, ModelVariable.Name.DH.of(dh))
             .map(Objects::toString).collect(Collectors.joining("; ", "{", "}"));
       }
     }
@@ -102,8 +102,8 @@ public sealed interface Model {
 
       @Override
       public String toString() {
-        return Stream.of(ModelVariable.Name.K12.of(k1.value(), 0.0), ModelVariable.Name.K23.of(k2.value(), 0.0),
-                ModelVariable.Name.H1.of(hStep * p.p1, 0.0), ModelVariable.Name.H2.of(hStep * p.pSum(), 0.0))
+        return Stream.of(ModelVariable.Name.K12.of(k1.value()), ModelVariable.Name.K23.of(k2.value()),
+                ModelVariable.Name.H1.of(hStep * p.p1), ModelVariable.Name.H2.of(hStep * p.pSum()))
             .map(Objects::toString).collect(Collectors.joining("; ", "Layer3{", "}"));
       }
     }
@@ -123,8 +123,9 @@ public sealed interface Model {
       @Override
       public String toString() {
         return Stream.of(relative,
-                ModelVariable.Name.DH1.of(relative.hStep * dp.p1, 0.0),
-                ModelVariable.Name.DH2.of(relative.hStep * dp.pSum(), 0.0))
+                ModelVariable.Name.DH1.of(relative.hStep * dp.p1),
+                ModelVariable.Name.DH2.of(relative.hStep * dp.pSum())
+            )
             .map(Objects::toString).collect(Collectors.joining("; ", "{", "}"));
       }
     }
