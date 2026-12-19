@@ -72,7 +72,7 @@ public sealed interface ParametricFunctional {
         }
       }
 
-      protected final double regularization3(Model.Layer3Model model) {
+      protected final double regularization3(Model.Layer3Model.Relative model) {
         if (model.p().p1() < model.p().p2mp1()) {
           return regularization(model.k1(), model.p().p1() * model.hStep()) +
               regularization(model.k2(), model.p().pSum() * model.hStep());
@@ -166,7 +166,7 @@ public sealed interface ParametricFunctional {
         @Override
         public ToDoubleFunction<Model> misfit() {
           return layer -> {
-            if (Objects.requireNonNull(layer) instanceof Model.Layer2DhModel relative) {
+            if (Objects.requireNonNull(layer) instanceof Model.Layer2DhModel.Relative relative) {
               return misfit(relative, measurement(), relative.dh());
             }
             throw new IllegalArgumentException("Unexpected value: " + layer);
@@ -187,7 +187,7 @@ public sealed interface ParametricFunctional {
         @Override
         public ToDoubleFunction<Model> misfit() {
           return layer -> switch (Objects.requireNonNull(layer)) {
-            case Model.Layer2DhModel relative -> misfit(relative, measurement(), relative.dh());
+            case Model.Layer2DhModel.Relative relative -> misfit(relative, measurement(), relative.dh());
             case Model.Layer3DhModel.Relative layer3RelativeDh ->
                 misfit(layer3RelativeDh, measurement(), measurement().hDiffMax());
             default -> throw new IllegalArgumentException("Unexpected value: " + layer);
@@ -198,7 +198,7 @@ public sealed interface ParametricFunctional {
         public ToDoubleFunction<Model> regularization(Regularization regularization) {
           return switch (regularization) {
             case ZERO_MAX_LOG -> layer -> switch (Objects.requireNonNull(layer)) {
-              case Model.Layer2DhModel layer2Relative ->
+              case Model.Layer2DhModel.Relative layer2Relative ->
                   regularization(layer2Relative.relative().k(), layer2Relative.relative().h()) +
                       Numbers.regularization(Math.abs(layer2Relative.dh()), 0, 2.0 * Math.abs(measurement().hDiffMax()));
               case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative relative, Model.P dp) -> {

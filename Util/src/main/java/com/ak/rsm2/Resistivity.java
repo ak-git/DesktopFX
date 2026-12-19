@@ -88,7 +88,8 @@ public sealed interface Resistivity {
           case Model.Layer2DhModel.Relative layer2RelativeDh -> layer2RelativeApparent(layer2RelativeDh.relative());
           case Model.Layer3Model.Relative layer3Relative -> layer3RelativeApparent(layer3Relative);
           case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative relative, Model.P dp) -> {
-            Model.Layer3Model relative2 = new Model.Layer3Model.Relative(relative.k1(), relative.k2(), relative.hStep(), relative.p().add(dp));
+            Model.Layer3Model.Relative relative2 = new Model.Layer3Model.Relative(relative.k1(), relative.k2(),
+                relative.hStep(), relative.p().add(dp));
             Apparent apparent = layer3RelativeApparent(relative);
             Apparent apparent2 = layer3RelativeApparent(relative2);
             double derivative = (apparent2.value() - apparent.value()) / (dp.pSum() * relative.hStep());
@@ -108,7 +109,7 @@ public sealed interface Resistivity {
         };
       }
 
-      private Apparent layer2RelativeApparent(Model.Layer2Model layer2Relative) {
+      private Apparent layer2RelativeApparent(Model.Layer2Model.Relative layer2Relative) {
         double k = layer2Relative.k().value();
         double h = layer2Relative.h();
         DoubleUnaryOperator left = braceOperation(h, Sign.MINUS);
@@ -120,7 +121,7 @@ public sealed interface Resistivity {
         );
       }
 
-      private Apparent layer3RelativeApparent(Model.Layer3Model layer3Relative) {
+      private Apparent layer3RelativeApparent(Model.Layer3Model.Relative layer3Relative) {
         DoubleUnaryOperator left = braceOperation(layer3Relative.hStep(), Sign.MINUS);
         DoubleUnaryOperator right = braceOperation(layer3Relative.hStep(), Sign.PLUS);
         double[] qn = Layers.qn(layer3Relative.k1().value(), layer3Relative.k2().value(), layer3Relative.p().p1(), layer3Relative.p().p2mp1());

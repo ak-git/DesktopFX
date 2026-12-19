@@ -13,10 +13,6 @@ public sealed interface Model {
   }
 
   sealed interface Layer2Model extends Model {
-    K k();
-
-    double h();
-
     record Relative(K k, double h) implements Layer2Model {
       public Relative {
         Objects.requireNonNull(k);
@@ -34,11 +30,7 @@ public sealed interface Model {
   }
 
   sealed interface Layer2DhModel extends Model {
-    Layer2Model relative();
-
-    double dh();
-
-    record Relative(Layer2Model relative, double dh) implements Layer2DhModel {
+    record Relative(Layer2Model.Relative relative, double dh) implements Layer2DhModel {
       public Relative {
         Objects.requireNonNull(relative);
       }
@@ -83,14 +75,6 @@ public sealed interface Model {
   }
 
   sealed interface Layer3Model extends Model {
-    K k1();
-
-    K k2();
-
-    double hStep();
-
-    P p();
-
     record Relative(K k1, K k2, double hStep, P p) implements Layer3Model {
       public Relative {
         Objects.requireNonNull(k1);
@@ -110,10 +94,6 @@ public sealed interface Model {
   }
 
   sealed interface Layer3DhModel extends Model {
-    Layer3Model relative();
-
-    P dp();
-
     record Relative(Layer3Model.Relative relative, P dp) implements Layer3DhModel {
       public Relative {
         Objects.requireNonNull(relative);

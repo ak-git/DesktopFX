@@ -118,7 +118,7 @@ public sealed interface Solver {
             yield new Model.Layer2Model.Relative(K.of(opt[0]), opt[1]);
           }
           case Model.Layer2DhModel.Relative(Model.Layer2Model.Relative(K k, double h), double dh)
-              when origin instanceof Model.Layer2DhModel.Relative(Model.Layer2Model l2Ext, double dhExt) -> {
+              when origin instanceof Model.Layer2DhModel.Relative(Model.Layer2Model.Relative l2Ext, double dhExt) -> {
             double kMin = Math.min(l2Ext.k().value(), 0);
             double kMax = Math.max(0, l2Ext.k().value());
             double dhMin = Math.min(dhExt, 0);
@@ -275,7 +275,8 @@ public sealed interface Solver {
                 }
               }
           );
-          case Model.Layer2DhModel.Relative(Model.Layer2Model layer2Extremal, double dhExtremal) -> InvertibleCodec.of(
+          case Model.Layer2DhModel.Relative(Model.Layer2Model.Relative layer2Extremal, double dhExtremal) ->
+              InvertibleCodec.of(
               () -> Genotype.of(
                   AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
                       Math.min(layer2Extremal.k().value(), 0), Math.max(0, layer2Extremal.k().value()))),
