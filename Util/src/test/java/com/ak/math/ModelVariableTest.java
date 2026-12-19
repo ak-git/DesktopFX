@@ -29,12 +29,6 @@ class ModelVariableTest {
     assertThat(modelVariable.absError()).isEqualTo(absError);
   }
 
-  @Test
-  void testFormat() {
-    assertThat(ModelVariable.format(1, ModelVariable.afterZero(1 / 10.0))).isEqualTo("%.1f".formatted(1.0));
-    assertThat(ModelVariable.format(0, ModelVariable.afterZero(0.0))).isEqualTo("%.1f".formatted(0.0));
-  }
-
   static Stream<Arguments> toStrings() {
     return Stream.of(
         arguments(ModelVariable.Name.NONE.of(1.2345, 0.19), "%.1f ± %.2f".formatted(1.2345, 0.19)),

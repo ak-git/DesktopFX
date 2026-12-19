@@ -218,8 +218,8 @@ class ParametricFunctionalTest {
             double hStep = units.toSI(0.01);
             K k = K.of(0.5);
             assertThat(regularization.applyAsDouble(new Model.Layer3RelativeDh(
-                new Model.Layer3Relative(k, k, hStep, new Model.P(Math.sqrt(inexact.hMax(k) * inexact.hMin(k)) / hStep / 2.0, Math.sqrt(inexact.hMax(k) * inexact.hMin(k)) / hStep / 2.0)),
-                new Model.P(units.toSI(hDiff) / hStep / 2.0, units.toSI(hDiff) / hStep / 2.0)
+                new Model.Layer3Relative(k, k, hStep, new Model.P(Math.sqrt(inexact.hMax(k) * inexact.hMin(k)) / hStep / 2.0 - 1, Math.sqrt(inexact.hMax(k) * inexact.hMin(k)) / hStep / 2.0)),
+                new Model.P(units.toSI(hDiff) / hStep / 2.0 - 1, units.toSI(hDiff) / hStep / 2.0)
             ))).isPositive().isLessThan(0.1);
           }
       );

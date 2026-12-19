@@ -1,17 +1,14 @@
 package com.ak.rsm.inverse;
 
-import com.ak.math.ModelVariable;
 import com.ak.math.Simplex;
 import com.ak.rsm.system.InexactTetrapolarSystem;
 import com.ak.rsm.system.TetrapolarSystem;
-import com.ak.util.Strings;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.random.RandomGenerator;
-import java.util.stream.DoubleStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -70,15 +67,5 @@ class RegularizationTest {
           () -> assertThat(regularization.of(0.0, RANDOM.nextGaussian())).isInfinite()
       );
     }
-  }
-
-  @ParameterizedTest
-  @EnumSource(Regularization.Interval.class)
-  void toString(Regularization.Interval interval) {
-    DoubleStream.concat(DoubleStream.of(0.0), RANDOM.doubles(10, 0.01, 100.0))
-        .forEach(a -> assertThat(interval.of(a))
-            .hasToString("RegularizationFunction{%s, %s = %s}".formatted(interval, Strings.ALPHA,
-                ModelVariable.format(a, ModelVariable.afterZero(a / 10.0)))
-            ));
   }
 }

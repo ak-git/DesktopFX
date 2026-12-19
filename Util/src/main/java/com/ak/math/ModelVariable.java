@@ -12,8 +12,26 @@ import static com.ak.util.Strings.SPACE;
 import static javax.measure.MetricPrefix.MILLI;
 import static tech.units.indriya.unit.Units.METRE;
 
-public class ModelVariable {
-  public enum Name {
+public sealed interface ModelVariable {
+  Name name();
+
+  double value();
+
+  double absError();
+
+  default ModelVariable mergeWith(ModelVariable that) {
+    var sigma1Q = StrictMath.pow(absError(), 2.0);
+    var sigma2Q = StrictMath.pow(that.absError(), 2.0);
+    double k = 0.5;
+    if (sigma1Q > 0 && sigma2Q > 0) {
+      k = sigma2Q / (sigma1Q + sigma2Q);
+    }
+    double avg = k * value() + (1.0 - k) * that.value();
+    double sigmaAvg = 1.0 / Math.sqrt((1.0 / sigma1Q + 1.0 / sigma2Q));
+    return name().of(avg, sigmaAvg);
+  }
+
+  enum Name {
     NONE,
     RHO {
       @Override
@@ -142,6 +160,58 @@ public class ModelVariable {
       }
     };
 
+    private record ModelVariableRecord(Name name, double value, double absError) implements ModelVariable {
+      private ModelVariableRecord {
+        Objects.requireNonNull(name);
+        absError = Double.isNaN(value) ? Double.NaN : Math.abs(absError);
+      }
+
+      @Override
+      public String toString() {
+        double v = name.convert(value);
+        double e = name.convert(absError);
+        if (absError > 0) {
+          int afterZero = afterZero(e);
+          return name.toString(
+              new StringJoiner(SPACE)
+                  .add(format(v, afterZero)).add(PLUS_MINUS).add(format(e, afterZero + 1)).toString()
+          );
+        }
+        else {
+          return name.toString(Double.isFinite(v) ? "%6.3f".formatted(v).strip() : Double.toString(v));
+        }
+      }
+
+      private static String format(double value, int afterZero) {
+        return "%%.%df".formatted(afterZero).formatted(value);
+      }
+
+      private static int afterZero(double absError) {
+        if (absError > 0.0) {
+          return (int) Math.abs(Math.min(Math.floor(StrictMath.log10(absError)), 0));
+        }
+        else {
+          return 1;
+        }
+      }
+
+      @Override
+      public boolean equals(@Nullable Object o) {
+        if (this == o) {
+          return true;
+        }
+        if (o == null || !getClass().equals(o.getClass())) {
+          return false;
+        }
+        return toString().equals(o.toString());
+      }
+
+      @Override
+      public int hashCode() {
+        return toString().hashCode();
+      }
+    }
+
     double convert(double si) {
       return si;
     }
@@ -151,86 +221,7 @@ public class ModelVariable {
     }
 
     public final ModelVariable of(double value, double absError) {
-      return new ModelVariable(this, value, absError);
+      return new ModelVariableRecord(this, value, absError);
     }
-  }
-
-  private final Name name;
-  private final double value;
-  private final double absError;
-
-  private ModelVariable(Name name, double value, double absError) {
-    this.name = Objects.requireNonNull(name);
-    this.value = value;
-    this.absError = Double.isNaN(value) ? Double.NaN : Math.abs(absError);
-  }
-
-  public Name name() {
-    return name;
-  }
-
-  public double value() {
-    return value;
-  }
-
-  public double absError() {
-    return absError;
-  }
-
-  @Override
-  public String toString() {
-    double v = name.convert(value);
-    double e = name.convert(absError);
-    if (absError > 0) {
-      int afterZero = afterZero(e);
-      return name.toString(
-          new StringJoiner(SPACE)
-              .add(format(v, afterZero)).add(PLUS_MINUS).add(format(e, afterZero + 1)).toString()
-      );
-    }
-    else {
-      return name.toString(Double.isFinite(v) ? "%6.3f".formatted(v).strip() : Double.toString(v));
-    }
-  }
-
-  public static String format(double value, int afterZero) {
-    return "%%.%df".formatted(afterZero).formatted(value);
-  }
-
-  public static int afterZero(double absError) {
-    if (absError > 0.0) {
-      return (int) Math.abs(Math.min(Math.floor(StrictMath.log10(absError)), 0));
-    }
-    else {
-      return 1;
-    }
-  }
-
-  public ModelVariable mergeWith(ModelVariable that) {
-    var sigma1Q = StrictMath.pow(absError, 2.0);
-    var sigma2Q = StrictMath.pow(that.absError, 2.0);
-    double k = 0.5;
-    if (sigma1Q > 0 && sigma2Q > 0) {
-      k = sigma2Q / (sigma1Q + sigma2Q);
-    }
-    double avg = k * value + (1.0 - k) * that.value;
-    double sigmaAvg = 1.0 / Math.sqrt((1.0 / sigma1Q + 1.0 / sigma2Q));
-    return new ModelVariable(name, avg, sigmaAvg);
-  }
-
-  @Override
-  public boolean equals(@Nullable Object o) {
-    if (this == o) {
-      return true;
-    }
-    if (o == null || !getClass().equals(o.getClass())) {
-      return false;
-    }
-    return toString().equals(o.toString());
-  }
-
-  @Override
-  public int hashCode() {
-    return toString().hashCode();
   }
 }
