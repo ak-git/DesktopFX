@@ -39,9 +39,6 @@ public sealed interface Model extends Mergeable<Model> {
       public RelativeWithErrors {
         Objects.requireNonNull(k);
         Objects.requireNonNull(h);
-        if (correlation < 0) {
-          throw new IllegalArgumentException("correlation = %f must be non-negative".formatted(correlation));
-        }
       }
 
       @Override

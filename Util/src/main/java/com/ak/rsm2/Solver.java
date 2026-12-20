@@ -427,9 +427,10 @@ public sealed interface Solver {
           updateResetPopulation(bestSolution, Objects.requireNonNull(evolutionState));
 
           if (bestSolution.model instanceof Model.Layer2Model.Relative layer2Model) {
-            Function<Model, FitnessProvider.Fitness> fitnessFunction = fitnessProvider.apply(new FitnessProvider.Alpha(0.0));
-            Model.Layer2Model.RelativeWithErrors relativeWithErrors = calculateErrors(layer2Model, fitnessProvider.dataErrorNormBase(),
-                (k, h) -> fitnessFunction.apply(new Model.Layer2Model.Relative(K.of(k), h)).misfit());
+            Model.Layer2Model.RelativeWithErrors relativeWithErrors = calculateErrors(
+                layer2Model, fitnessProvider.dataErrorNormBase(),
+                (k, h) -> fitness.apply(new Model.Layer2Model.Relative(K.of(k), h)).value()
+            );
             bestSolution = new Solution(bestSolution.alpha, bestSolution.fitness, relativeWithErrors);
           }
           LOGGER.atInfo().log(bestSolution::toString);
@@ -451,8 +452,8 @@ public sealed interface Solver {
         double h = bestModel.h();
 
         // Оптимальные шаги численного дифференцирования
-        double epsK = Math.min(1.0e-3, 0.2 * (1.0 - Math.abs(k)));
-        double epsH = Math.max(1.0e-6, h * 1.0e-3);
+        double epsK = Math.clamp(0.2 * (1.0 - Math.abs(k)), 1.0e-6, 1.0e-3);
+        double epsH = Math.clamp(h * 1.0e-3, 1.0e-6, h * 0.5);
 
         // 1. Центр: M0
         double m0 = misfitFn.applyAsDouble(k, h);
@@ -474,19 +475,25 @@ public sealed interface Solver {
 
         double hKH = (mPP - mPM - mMP + mMM) / (4.0 * epsK * epsH);
 
-        // 4. Анализ детерминанта
-        double det = hKK * hHH - hKH * hKH;
-
-        if (hKK <= 0.0 || hHH <= 0.0 || det <= 0.0) {
+        // 4. Анализ выпуклости
+        double denom = hKK * hHH;
+        if (hKK <= 0.0 || hHH <= 0.0 || denom <= 0.0) {
           // При вырождении или овраге используем диагональную оценку
           double dK = hKK > 0.0 ? Math.sqrt(2.0 * dataErrorNorm / hKK) : Double.NaN;
           double dH = hHH > 0.0 ? Math.sqrt(2.0 * dataErrorNorm / hHH) : Double.NaN;
           return new Model.Layer2Model.RelativeWithErrors(new ModelParam.K(k, dK), new ModelParam.H(h, dH), Double.NaN);
         }
 
-        double deltaK = Math.sqrt(2.0 * dataErrorNorm * hHH / det);
-        double deltaH = Math.sqrt(2.0 * dataErrorNorm * hKK / det);
-        double corr = -hKH / Math.sqrt(hKK * hHH);
+        double corr = Math.clamp(-hKH / Math.sqrt(denom), -1.0, 1.0);
+
+        // Регуляризация Марквардта (H + lambda * diag(H)) для устойчивости при сильной корреляции
+        double lambda = Math.abs(corr) > 0.95 ? 0.05 : 0.0;
+        double hKKReg = hKK * (1.0 + lambda);
+        double hHHReg = hHH * (1.0 + lambda);
+        double detReg = hKKReg * hHHReg - hKH * hKH;
+
+        double deltaK = Math.sqrt(2.0 * dataErrorNorm * hHHReg / Math.max(detReg, 1.0e-12));
+        double deltaH = Math.sqrt(2.0 * dataErrorNorm * hKKReg / Math.max(detReg, 1.0e-12));
 
         return new Model.Layer2Model.RelativeWithErrors(new ModelParam.K(k, deltaK), new ModelParam.H(h, deltaH), corr);
       }
