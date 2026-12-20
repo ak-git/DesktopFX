@@ -23,7 +23,7 @@ public sealed interface ModelVariable {
     var sigma1Q = StrictMath.pow(absError(), 2.0);
     var sigma2Q = StrictMath.pow(that.absError(), 2.0);
     double k = 0.5;
-    if (sigma1Q > 0 && sigma2Q > 0) {
+    if (sigma1Q > 0 || sigma2Q > 0) {
       k = sigma2Q / (sigma1Q + sigma2Q);
     }
     double avg = k * value() + (1.0 - k) * that.value();

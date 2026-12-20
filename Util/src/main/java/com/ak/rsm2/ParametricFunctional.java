@@ -129,26 +129,23 @@ public sealed interface ParametricFunctional {
 
         @Override
         public ToDoubleFunction<Model> misfit() {
-          return layer ->
-              switch (Objects.requireNonNull(layer)) {
-                case Model.Layer2Model.Relative layer2Relative ->
-                    misfit(layer2Relative, measurement(), measurement().hDiff());
-                case Model.Layer3DhModel.Relative layer3RelativeDh ->
-                    misfit(layer3RelativeDh, measurement(), measurement().hDiff());
-                default -> throw new IllegalArgumentException("Unexpected value: " + layer);
-              };
+          return layer -> {
+            if (Objects.requireNonNull(layer) instanceof Model.Layer2Model.Relative layer2Relative) {
+              return misfit(layer2Relative, measurement(), measurement().hDiff());
+            }
+            throw new IllegalArgumentException("Unexpected value: " + layer);
+          };
         }
 
         @Override
         public ToDoubleFunction<Model> regularization(Regularization regularization) {
           return switch (regularization) {
-            case ZERO_MAX_LOG -> layer ->
-                switch (Objects.requireNonNull(layer)) {
-                  case Model.Layer2Model.Relative(K k, double h) -> regularization(k, h);
-                  case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative layer3Relative, _) ->
-                      regularization3(layer3Relative);
-                  default -> throw new IllegalArgumentException("Unexpected value: " + layer);
-                };
+            case ZERO_MAX_LOG -> layer -> {
+              if (Objects.requireNonNull(layer) instanceof Model.Layer2Model.Relative(K k, double h)) {
+                return regularization(k, h);
+              }
+              throw new IllegalArgumentException("Unexpected value: " + layer);
+            };
           };
         }
       }
