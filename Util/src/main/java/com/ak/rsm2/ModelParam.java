@@ -102,6 +102,22 @@ public sealed interface ModelParam<T extends ModelParam<T>> extends Mergeable<T>
     }
   }
 
+  final class K extends AbstractModelParam<K> {
+    K(double value, double absError) {
+      super(value, absError);
+    }
+
+    @Override
+    K of(double value, double absError) {
+      return new K(value, absError);
+    }
+
+    @Override
+    String toString(String base) {
+      return "k = %s".formatted(base);
+    }
+  }
+
   abstract sealed class PositiveModelParam<T extends ModelParam<T>> extends AbstractModelParam<T> {
     PositiveModelParam(double value, double absError) {
       if (value <= 0.0) {

@@ -158,7 +158,7 @@ public sealed interface ParametricFunctional extends ModelConverter {
 
         @Override
         public Model toAbsolute(Model model) {
-          if (model instanceof Model.Layer2Model.Relative(K k, double h)) {
+          if (model instanceof Model.Layer2Model.RelativeWithErrors(ModelParam.K k, ModelParam.H h, _)) {
             Function<ElectrodeSystem.Inexact, double[]> shift = inexact -> {
               Resistivity.Step1 r = Resistivity.of(inexact);
               Resistivity.Apparent resistivity = r.apparent(model);
@@ -187,13 +187,14 @@ public sealed interface ParametricFunctional extends ModelConverter {
 
             ModelParam.Rho1 rho1 = IntStream.range(0, baseRho1.length).mapToObj(i -> new ModelParam.Rho1(baseRho1[i], absError[i]))
                 .reduce(Mergeable::merge).orElseThrow();
-            double baseRho2 = k.getRho2(rho1.value());
+            K k12 = K.of(k.value());
+            double baseRho2 = k12.getRho2(rho1.value());
             ModelParam.Rho2 rho2 = new ModelParam.Rho2(baseRho2,
                 IntStream.of(-1, 1)
-                    .mapToDouble(i -> Math.abs(k.getRho2(rho1.value() + i * rho1.absError()) - baseRho2))
+                    .mapToDouble(i -> Math.abs(k12.getRho2(rho1.value() + i * rho1.absError()) - baseRho2))
                     .reduce(Double::max).orElseThrow()
             );
-            return new Model.Layer2Model.Absolute(rho1, rho2, new ModelParam.H(h));
+            return new Model.Layer2Model.Absolute(rho1, rho2, h);
           }
           else {
             return model;

@@ -85,6 +85,8 @@ public sealed interface Resistivity {
       public Apparent build() {
         return switch (model) {
           case Model.Layer2Model.Relative layer2Relative -> layer2RelativeApparent(layer2Relative);
+          case Model.Layer2Model.RelativeWithErrors(ModelParam.K k, ModelParam.H h, _) ->
+              layer2RelativeApparent(new Model.Layer2Model.Relative(K.of(k.value()), h.value()));
           case Model.Layer2DhModel.Relative layer2RelativeDh -> layer2RelativeApparent(layer2RelativeDh.relative());
           case Model.Layer3Model.Relative layer3Relative -> layer3RelativeApparent(layer3Relative);
           case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative relative, Model.P dp) -> {

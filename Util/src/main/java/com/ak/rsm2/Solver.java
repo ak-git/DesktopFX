@@ -31,6 +31,7 @@ import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleBinaryOperator;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -277,31 +278,31 @@ public sealed interface Solver {
           );
           case Model.Layer2DhModel.Relative(Model.Layer2Model.Relative layer2Extremal, double dhExtremal) ->
               InvertibleCodec.of(
-              () -> Genotype.of(
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
-                      Math.min(layer2Extremal.k().value(), 0), Math.max(0, layer2Extremal.k().value()))),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(0, layer2Extremal.h())),
-                  AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(Math.min(dhExtremal, 0), Math.max(0, dhExtremal)))
-              ),
-              chromosomes -> new Model.Layer2DhModel.Relative(
-                  K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
-                  round6(chromosomes.get(1).gene().allele().doubleValue()),
-                  round6(chromosomes.get(2).gene().allele().doubleValue())
-              ),
-              model -> {
-                if (model instanceof Model.Layer2DhModel.Relative(
-                    Model.Layer2Model.Relative layer2Relative, double dh
-                )) {
-                  return Genotype.of(
-                      AnyChromosome.of(() -> layer2Relative.k().value()),
-                      AnyChromosome.of(layer2Relative::h),
-                      AnyChromosome.of(() -> dh)
-                  );
-                }
-                else {
-                  throw new IllegalArgumentException("Unexpected value: " + model);
-                }
-              });
+                  () -> Genotype.of(
+                      AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(
+                          Math.min(layer2Extremal.k().value(), 0), Math.max(0, layer2Extremal.k().value()))),
+                      AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(0, layer2Extremal.h())),
+                      AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(Math.min(dhExtremal, 0), Math.max(0, dhExtremal)))
+                  ),
+                  chromosomes -> new Model.Layer2DhModel.Relative(
+                      K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
+                      round6(chromosomes.get(1).gene().allele().doubleValue()),
+                      round6(chromosomes.get(2).gene().allele().doubleValue())
+                  ),
+                  model -> {
+                    if (model instanceof Model.Layer2DhModel.Relative(
+                        Model.Layer2Model.Relative layer2Relative, double dh
+                    )) {
+                      return Genotype.of(
+                          AnyChromosome.of(() -> layer2Relative.k().value()),
+                          AnyChromosome.of(layer2Relative::h),
+                          AnyChromosome.of(() -> dh)
+                      );
+                    }
+                    else {
+                      throw new IllegalArgumentException("Unexpected value: " + model);
+                    }
+                  });
           case Model.Layer3Model.Relative layer3Relative ->
               throw new IllegalArgumentException("Unexpected value: " + layer3Relative);
           case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative layer3Extremal, Model.P dpExtremal) ->
@@ -425,9 +426,69 @@ public sealed interface Solver {
           }
           updateResetPopulation(bestSolution, Objects.requireNonNull(evolutionState));
 
+          if (bestSolution.model instanceof Model.Layer2Model.Relative layer2Model) {
+            Function<Model, FitnessProvider.Fitness> fitnessFunction = fitnessProvider.apply(new FitnessProvider.Alpha(0.0));
+            Model.Layer2Model.RelativeWithErrors relativeWithErrors = calculateErrors(layer2Model, fitnessProvider.dataErrorNormBase(),
+                (k, h) -> fitnessFunction.apply(new Model.Layer2Model.Relative(K.of(k), h)).misfit());
+            bestSolution = new Solution(bestSolution.alpha, bestSolution.fitness, relativeWithErrors);
+          }
           LOGGER.atInfo().log(bestSolution::toString);
           return new Solution(bestSolution.alpha, bestSolution.fitness, fitnessProvider.toAbsolute(bestSolution.model));
         }
+      }
+
+      /**
+       * Вычисление абсолютных погрешностей k и h по Гессиану.
+       *
+       * @param bestModel     найденная модель Layer2Relative
+       * @param dataErrorNorm априорная погрешность данных (например, fitnessProvider.dataErrorNormBase())
+       * @param misfitFn      функция вычисления невязки misfit(k, h)
+       *                      (например: (k, h) -> fitness.apply(new Model.Layer2Relative(K.of(k), h)).misfit())
+       */
+      public static Model.Layer2Model.RelativeWithErrors calculateErrors(
+          Model.Layer2Model.Relative bestModel, double dataErrorNorm, DoubleBinaryOperator misfitFn) {
+        double k = bestModel.k().value();
+        double h = bestModel.h();
+
+        // Оптимальные шаги численного дифференцирования
+        double epsK = Math.min(1.0e-3, 0.2 * (1.0 - Math.abs(k)));
+        double epsH = Math.max(1.0e-6, h * 1.0e-3);
+
+        // 1. Центр: M0
+        double m0 = misfitFn.applyAsDouble(k, h);
+
+        // 2. Крест: смещения по отдельным координатам
+        double mKp = misfitFn.applyAsDouble(k + epsK, h);
+        double mKm = misfitFn.applyAsDouble(k - epsK, h);
+        double mHp = misfitFn.applyAsDouble(k, h + epsH);
+        double mHm = misfitFn.applyAsDouble(k, h - epsH);
+
+        double hKK = (mKp - 2.0 * m0 + mKm) / (epsK * epsK);
+        double hHH = (mHp - 2.0 * m0 + mHm) / (epsH * epsH);
+
+        // 3. Углы: смешанные производные
+        double mPP = misfitFn.applyAsDouble(k + epsK, h + epsH);
+        double mPM = misfitFn.applyAsDouble(k + epsK, h - epsH);
+        double mMP = misfitFn.applyAsDouble(k - epsK, h + epsH);
+        double mMM = misfitFn.applyAsDouble(k - epsK, h - epsH);
+
+        double hKH = (mPP - mPM - mMP + mMM) / (4.0 * epsK * epsH);
+
+        // 4. Анализ детерминанта
+        double det = hKK * hHH - hKH * hKH;
+
+        if (hKK <= 0.0 || hHH <= 0.0 || det <= 0.0) {
+          // При вырождении или овраге используем диагональную оценку
+          double dK = hKK > 0.0 ? Math.sqrt(2.0 * dataErrorNorm / hKK) : Double.NaN;
+          double dH = hHH > 0.0 ? Math.sqrt(2.0 * dataErrorNorm / hHH) : Double.NaN;
+          return new Model.Layer2Model.RelativeWithErrors(new ModelParam.K(k, dK), new ModelParam.H(h, dH), Double.NaN);
+        }
+
+        double deltaK = Math.sqrt(2.0 * dataErrorNorm * hHH / det);
+        double deltaH = Math.sqrt(2.0 * dataErrorNorm * hKK / det);
+        double corr = -hKH / Math.sqrt(hKK * hHH);
+
+        return new Model.Layer2Model.RelativeWithErrors(new ModelParam.K(k, deltaK), new ModelParam.H(h, deltaH), corr);
       }
 
       private EvolutionStream<AnyGene<Number>, Double> createEvolutionStream(EvolutionStreamable<AnyGene<Number>, Double> engine,
@@ -458,12 +519,17 @@ public sealed interface Solver {
                 m -> m.values().stream().limit(5).toList()
             ));
 
-        LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates::size)
-            .addKeyValue("topFitness", topDistinctCandidates.getFirst().fitness)
-            .log(
-                () -> topDistinctCandidates.stream().map(s -> geometryKey(s.model).toString())
-                    .collect(Collectors.joining(Strings.SEMICOLON))
-            );
+        if (topDistinctCandidates.isEmpty()) {
+          LOGGER.atInfo().log(() -> "No top distinct candidates found");
+        }
+        else {
+          LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates::size)
+              .addKeyValue("topFitness", topDistinctCandidates.getFirst().fitness)
+              .log(() ->
+                  topDistinctCandidates.stream().map(s -> geometryKey(s.model).toString())
+                      .collect(Collectors.joining(Strings.SEMICOLON))
+              );
+        }
         return topDistinctCandidates;
       }
 

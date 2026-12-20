@@ -18,6 +18,8 @@ public sealed interface Model extends Mergeable<Model> {
   }
 
   sealed interface Layer2Model extends Model {
+    String LAYER_2_PREFIX = "Layer2{";
+
     record Relative(K k, double h) implements Layer2Model {
       public Relative {
         Objects.requireNonNull(k);
@@ -29,7 +31,23 @@ public sealed interface Model extends Mergeable<Model> {
       @Override
       public String toString() {
         return Stream.of(ModelVariable.Name.K12.of(k.value()), ModelVariable.Name.H.of(h))
-            .map(Objects::toString).collect(Collectors.joining("; ", "Layer2{", "}"));
+            .map(Objects::toString).collect(Collectors.joining("; ", LAYER_2_PREFIX, "}"));
+      }
+    }
+
+    record RelativeWithErrors(ModelParam.K k, ModelParam.H h, double correlation) implements Layer2Model {
+      public RelativeWithErrors {
+        Objects.requireNonNull(k);
+        Objects.requireNonNull(h);
+        if (correlation < 0) {
+          throw new IllegalArgumentException("correlation = %f must be non-negative".formatted(correlation));
+        }
+      }
+
+      @Override
+      public String toString() {
+        return Stream.of(k, h, "r(k,h) = %.2f".formatted(correlation))
+            .map(Objects::toString).collect(Collectors.joining("; ", LAYER_2_PREFIX, "}"));
       }
     }
 
@@ -43,7 +61,7 @@ public sealed interface Model extends Mergeable<Model> {
       @Override
       public String toString() {
         return Stream.of(rho1, rho2, h).map(Objects::toString)
-            .collect(Collectors.joining("; ", "Layer2{", "}"));
+            .collect(Collectors.joining("; ", LAYER_2_PREFIX, "}"));
       }
 
       @Override
