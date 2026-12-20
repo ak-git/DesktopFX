@@ -426,7 +426,7 @@ public sealed interface Solver {
           updateResetPopulation(bestSolution, Objects.requireNonNull(evolutionState));
 
           LOGGER.atInfo().log(bestSolution::toString);
-          return bestSolution;
+          return new Solution(bestSolution.alpha, bestSolution.fitness, fitnessProvider.toAbsolute(bestSolution.model));
         }
       }
 
@@ -600,8 +600,9 @@ public sealed interface Solver {
 
     @Override
     public Solver build() {
-      return new GeneticSolver(new FitnessProvider.FitnessProviderRecord(parametricFunctionals),
-          Objects.requireNonNull(origin), 1 << 10);
+      return new GeneticSolver(
+          new FitnessProvider.FitnessProviderRecord(parametricFunctionals), Objects.requireNonNull(origin), 1 << 10
+      );
     }
   }
 }

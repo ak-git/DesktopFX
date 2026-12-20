@@ -108,6 +108,8 @@ public sealed interface ElectrodeSystem {
 
     double hMin(K k);
 
+    Inexact shift(boolean upOrDown);
+
     final class InexactBuilder implements Step2 {
       private record InexactRecord(Tetrapolar tetrapolar, double absError) implements Inexact {
         private InexactRecord {
@@ -175,6 +177,15 @@ public sealed interface ElectrodeSystem {
             result *= (1.0 - x) * pow(1.0 + x, 3.0) / (x * (pow(x, 2.0) + 3.0));
             return maxDim() * Math.sqrt(result * relativeError()) / 4.0;
           }
+        }
+
+        @Override
+        public Inexact shift(boolean upOrDown) {
+          double err = upOrDown ? absError : -absError;
+          if (sPU() < lCC()) {
+            err *= -1.0;
+          }
+          return new InexactRecord(new TetrapolarBuilder.TetrapolarRecord(sPU() + err, lCC() - err), absError);
         }
 
         private double relativeError() {

@@ -8,7 +8,12 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-public sealed interface Model {
+public sealed interface Model extends Mergeable<Model> {
+  @Override
+  default Model merge(Model model) {
+    throw new UnsupportedOperationException(model.toString());
+  }
+
   record Empty() implements Model {
   }
 
@@ -25,6 +30,32 @@ public sealed interface Model {
       public String toString() {
         return Stream.of(ModelVariable.Name.K12.of(k.value()), ModelVariable.Name.H.of(h))
             .map(Objects::toString).collect(Collectors.joining("; ", "Layer2{", "}"));
+      }
+    }
+
+    record Absolute(ModelParam.Rho1 rho1, ModelParam.Rho2 rho2, ModelParam.H h) implements Model {
+      public Absolute {
+        Objects.requireNonNull(rho1);
+        Objects.requireNonNull(rho2);
+        Objects.requireNonNull(h);
+      }
+
+      @Override
+      public String toString() {
+        return Stream.of(rho1, rho2, h).map(Objects::toString)
+            .collect(Collectors.joining("; ", "Layer2{", "}"));
+      }
+
+      @Override
+      public Model merge(Model model) {
+        if (model instanceof Layer2Model.Absolute(
+            ModelParam.Rho1 thatRho1, ModelParam.Rho2 thatRho2, ModelParam.H thatH
+        )) {
+          return new Absolute(rho1.merge(thatRho1), rho2.merge(thatRho2), h.merge(thatH));
+        }
+        else {
+          return Model.super.merge(model);
+        }
       }
     }
   }

@@ -72,7 +72,7 @@ public record InexactTetrapolarSystem(double absError, TetrapolarSystem system) 
   }
 
   private InexactTetrapolarSystem shift(int sign) {
-    double err = Math.signum(sign) * absError;
+    double err = Math.signum(sign * 1.0) * absError;
     double sPU = system.sPU();
     double lCC = system.lCC();
     if (sPU < lCC) {

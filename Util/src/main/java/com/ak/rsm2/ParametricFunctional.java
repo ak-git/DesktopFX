@@ -9,11 +9,13 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.DoubleStream;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static java.lang.StrictMath.log;
 import static java.lang.StrictMath.log1p;
 
-public sealed interface ParametricFunctional {
+public sealed interface ParametricFunctional extends ModelConverter {
   enum Regularization {
     ZERO_MAX_LOG
   }
@@ -29,6 +31,11 @@ public sealed interface ParametricFunctional {
   ToDoubleFunction<Model> regularization(Regularization regularization);
 
   ElectrodeSystem.Inexact system();
+
+  @Override
+  default Model toAbsolute(Model model) {
+    return model;
+  }
 
   sealed interface Step1<M extends TetrapolarMeasurement> {
     Step2<M> system(Function<ElectrodeSystem.Step1, Builder<ElectrodeSystem.Inexact>> builderFunction);
@@ -147,6 +154,50 @@ public sealed interface ParametricFunctional {
               throw new IllegalArgumentException("Unexpected value: " + layer);
             };
           };
+        }
+
+        @Override
+        public Model toAbsolute(Model model) {
+          if (model instanceof Model.Layer2Model.Relative(K k, double h)) {
+            Function<ElectrodeSystem.Inexact, double[]> shift = inexact -> {
+              Resistivity.Step1 r = Resistivity.of(inexact);
+              Resistivity.Apparent resistivity = r.apparent(model);
+              double apparent = r.apparent(measurement().ohms());
+              double derivativeApparentByPhi = r.apparent((measurement().ohmsDiff() / measurement().hDiff()) / system().phiFactor());
+              return new double[] {apparent / resistivity.value(), derivativeApparentByPhi / resistivity.derivative()};
+            };
+
+            double[] baseRho1 = shift.apply(system());
+            double[] absError = Stream.of(Boolean.TRUE, Boolean.FALSE)
+                .map(upOrDown -> {
+                  double[] doubles = shift.apply(system().shift(upOrDown));
+                  for (int i = 0; i < baseRho1.length; i++) {
+                    doubles[i] = Math.abs(doubles[i] - baseRho1[i]);
+                  }
+                  return doubles;
+                })
+                .reduce((doubles1, doubles2) -> {
+                  double[] doubles = new double[Math.max(doubles1.length, doubles2.length)];
+                  for (int i = 0; i < doubles.length; i++) {
+                    doubles[i] = Math.max(doubles1[i], doubles2[i]);
+                  }
+                  return doubles;
+                })
+                .orElseThrow();
+
+            ModelParam.Rho1 rho1 = IntStream.range(0, baseRho1.length).mapToObj(i -> new ModelParam.Rho1(baseRho1[i], absError[i]))
+                .reduce(Mergeable::merge).orElseThrow();
+            double baseRho2 = k.getRho2(rho1.value());
+            ModelParam.Rho2 rho2 = new ModelParam.Rho2(baseRho2,
+                IntStream.of(-1, 1)
+                    .mapToDouble(i -> Math.abs(k.getRho2(rho1.value() + i * rho1.absError()) - baseRho2))
+                    .reduce(Double::max).orElseThrow()
+            );
+            return new Model.Layer2Model.Absolute(rho1, rho2, new ModelParam.H(h));
+          }
+          else {
+            return model;
+          }
         }
       }
 

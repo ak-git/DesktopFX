@@ -8,8 +8,11 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.stream.DoubleStream;
 
-sealed interface FitnessProvider extends Function<FitnessProvider.Alpha, Function<Model, FitnessProvider.Fitness>> {
+sealed interface FitnessProvider extends Function<FitnessProvider.Alpha, Function<Model, FitnessProvider.Fitness>>, ModelConverter {
   double dataErrorNormBase();
+
+  @Override
+  Model toAbsolute(Model model);
 
   record Alpha(double value) {
     public Alpha {
@@ -84,6 +87,12 @@ sealed interface FitnessProvider extends Function<FitnessProvider.Alpha, Functio
         }
         return Fitness.MAX;
       });
+    }
+
+    @Override
+    public Model toAbsolute(Model model) {
+      return parametricFunctionals.stream().map(parametricFunctional -> parametricFunctional.toAbsolute(model))
+          .reduce(Mergeable::merge).orElseThrow();
     }
   }
 }
