@@ -163,7 +163,7 @@ public sealed interface ParametricFunctional extends ModelConverter {
               Resistivity.Step1 r = Resistivity.of(inexact);
               Resistivity.Apparent resistivity = r.apparent(model);
               double apparent = r.apparent(measurement().ohms());
-              double derivativeApparentByPhi = r.apparent((measurement().ohmsDiff() / measurement().hDiff()) / system().phiFactor());
+              double derivativeApparentByPhi = r.apparent((measurement().ohmsDiff() / measurement().hDiff()) / inexact.phiFactor());
               return new double[] {apparent / resistivity.value(), derivativeApparentByPhi / resistivity.derivative()};
             };
 
@@ -187,13 +187,17 @@ public sealed interface ParametricFunctional extends ModelConverter {
 
             ModelParam.Rho1 rho1 = IntStream.range(0, baseRho1.length).mapToObj(i -> new ModelParam.Rho1(baseRho1[i], absError[i]))
                 .reduce(Mergeable::merge).orElseThrow();
-            K k12 = K.of(k.value());
-            double baseRho2 = k12.getRho2(rho1.value());
-            ModelParam.Rho2 rho2 = new ModelParam.Rho2(baseRho2,
-                IntStream.of(-1, 1)
-                    .mapToDouble(i -> Math.abs(k12.getRho2(rho1.value() + i * rho1.absError()) - baseRho2))
-                    .reduce(Double::max).orElseThrow()
-            );
+
+            double baseRho2 = K.of(k.value()).getRho2(rho1.value());
+            double rho2AbsError = IntStream.of(-1, 1)
+                .mapToDouble(i -> {
+                  K k12 = K.of(k.value() + i * k.absError());
+                  double rho2 = k12.getRho2(rho1.value() + i * rho1.absError());
+                  return Math.abs(rho2 - baseRho2);
+                })
+                .reduce(Double::max).orElseThrow();
+            ModelParam.Rho2 rho2 = new ModelParam.Rho2(baseRho2, rho2AbsError);
+
             return new Model.Layer2Model.Absolute(rho1, rho2, h);
           }
           else {

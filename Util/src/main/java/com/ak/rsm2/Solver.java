@@ -363,7 +363,9 @@ public sealed interface Solver {
         if (model instanceof Model.Layer3DhModel.Relative(_, Model.P dp)) {
           return dp;
         }
-        return model;
+        else {
+          return model;
+        }
       }
 
       private Solution innerSolve(FitnessProvider.Alpha alpha) {
@@ -444,7 +446,7 @@ public sealed interface Solver {
        * @param bestModel     найденная модель Layer2Relative
        * @param dataErrorNorm априорная погрешность данных (например, fitnessProvider.dataErrorNormBase())
        * @param misfitFn      функция вычисления невязки misfit(k, h)
-       *                      (например: (k, h) -> fitness.apply(new Model.Layer2Relative(K.of(k), h)).misfit())
+       *                      (например: (k, h) -> fitness.apply(new Model.Layer2Relative(K.of(k), h)).value())
        */
       public static Model.Layer2Model.RelativeWithErrors calculateErrors(
           Model.Layer2Model.Relative bestModel, double dataErrorNorm, DoubleBinaryOperator misfitFn) {
