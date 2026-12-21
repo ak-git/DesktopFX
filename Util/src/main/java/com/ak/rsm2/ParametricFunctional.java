@@ -189,10 +189,20 @@ public sealed interface ParametricFunctional extends ModelConverter {
                 .reduce(Mergeable::merge).orElseThrow();
 
             double baseRho2 = K.of(k.value()).getRho2(rho1.value());
+
+            /// Как учесть $\Delta k$ и $\Delta \rho_1$ для $\rho_2$:
+            /// Если считать наихудший случай, функция $\rho_2(\rho_1, k) = \rho_1 \frac{1+k}{1-k}$
+            /// является монотонно возрастающей и по $\rho_1$, и по $k$ (для $k \in (-1, 1)$).
+            /// Поэтому экстремумы $\rho_2$ достигаются на согласованных границах:
+            /// - Максимум $\rho_2$: при $(\rho_1 + \Delta \rho_1)$ и $(k + \Delta k)$
+            /// - Минимум $\rho_2$: при $(\rho_1 - \Delta \rho_1)$ и $(k - \Delta k)$
+            /// Но тут можно перебирать и все комбинации
             double rho2AbsError = IntStream.of(-1, 1)
-                .mapToDouble(i -> {
-                  K k12 = K.of(k.value() + i * k.absError());
-                  double rho2 = k12.getRho2(rho1.value() + i * rho1.absError());
+                .boxed()
+                .flatMap(a -> IntStream.of(-1, 1).mapToObj(b -> new int[] {a, b}))
+                .mapToDouble(ab -> {
+                  K k12 = K.of(k.value() + ab[0] * k.absError());
+                  double rho2 = k12.getRho2(rho1.value() + ab[1] * rho1.absError());
                   return Math.abs(rho2 - baseRho2);
                 })
                 .reduce(Double::max).orElseThrow();
