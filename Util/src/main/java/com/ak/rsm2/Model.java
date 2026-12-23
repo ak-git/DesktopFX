@@ -121,6 +121,8 @@ public sealed interface Model extends Mergeable<Model> {
   }
 
   sealed interface Layer3Model extends Model {
+    String LAYER_3_PREFIX = "Layer3{";
+
     record Relative(K k1, K k2, double hStep, P p) implements Layer3Model {
       public Relative {
         Objects.requireNonNull(k1);
@@ -134,7 +136,37 @@ public sealed interface Model extends Mergeable<Model> {
       public String toString() {
         return Stream.of(ModelVariable.Name.K12.of(k1.value()), ModelVariable.Name.K23.of(k2.value()),
                 ModelVariable.Name.H1.of(hStep * p.p1), ModelVariable.Name.H2.of(hStep * p.pSum()))
-            .map(Objects::toString).collect(Collectors.joining("; ", "Layer3{", "}"));
+            .map(Objects::toString).collect(Collectors.joining("; ", LAYER_3_PREFIX, "}"));
+      }
+    }
+
+    record Absolute(ModelParam.Rho1 rho1, ModelParam.Rho2 rho2, ModelParam.Rho3 rho3,
+                    ModelParam.H1 h1, ModelParam.H2 h2) implements Model {
+      public Absolute {
+        Objects.requireNonNull(rho1);
+        Objects.requireNonNull(rho2);
+        Objects.requireNonNull(rho3);
+        Objects.requireNonNull(h1);
+        Objects.requireNonNull(h2);
+      }
+
+      @Override
+      public String toString() {
+        return Stream.of(rho1, rho2, rho3, h1, h2).map(Objects::toString)
+            .collect(Collectors.joining("; ", LAYER_3_PREFIX, "}"));
+      }
+
+      @Override
+      public Model merge(Model model) {
+        if (model instanceof Layer3Model.Absolute(
+            ModelParam.Rho1 thatRho1, ModelParam.Rho2 thatRho2, ModelParam.Rho3 thatRho3,
+            ModelParam.H1 thatH1, ModelParam.H2 thatH2
+        )) {
+          return new Layer3Model.Absolute(rho1.merge(thatRho1), rho2.merge(thatRho2), rho3.merge(thatRho3), h1.merge(thatH1), h2.merge(thatH2));
+        }
+        else {
+          return Model.super.merge(model);
+        }
       }
     }
   }
@@ -153,6 +185,36 @@ public sealed interface Model extends Mergeable<Model> {
                 ModelVariable.Name.DH2.of(relative.hStep * dp.pSum())
             )
             .map(Objects::toString).collect(Collectors.joining("; ", "{", "}"));
+      }
+    }
+
+    record Absolute(Layer3Model.Absolute absolute, ModelParam.DH1 dh1, ModelParam.DH2 dh2) implements Model {
+      public Absolute {
+        Objects.requireNonNull(absolute);
+        Objects.requireNonNull(dh1);
+        Objects.requireNonNull(dh2);
+      }
+
+      @Override
+      public String toString() {
+        return Stream.of(absolute, dh1, dh2).map(Objects::toString).collect(Collectors.joining("; ", "{", "}"));
+      }
+
+      @Override
+      public Model merge(Model model) {
+        if (model instanceof Layer3DhModel.Absolute(
+            Layer3Model.Absolute thatAbsolute, ModelParam.DH1 thatDh1, ModelParam.DH2 thatDh2
+        )) {
+          return new Layer3DhModel.Absolute(
+              new Layer3Model.Absolute(
+                  absolute.rho1.merge(thatAbsolute.rho1), absolute.rho2.merge(thatAbsolute.rho2), absolute.rho3.merge(thatAbsolute.rho3),
+                  absolute.h1.merge(thatAbsolute.h1), absolute.h2.merge(thatAbsolute.h2)
+              ),
+              dh1.merge(thatDh1), dh2.merge(thatDh2));
+        }
+        else {
+          return Model.super.merge(model);
+        }
       }
     }
   }

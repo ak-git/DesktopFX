@@ -118,16 +118,48 @@ public sealed interface ModelParam<T extends ModelParam<T>> extends Mergeable<T>
     }
   }
 
-  abstract sealed class PositiveModelParam<T extends ModelParam<T>> extends AbstractModelParam<T> {
-    PositiveModelParam(double value, double absError) {
-      if (value <= 0.0) {
-        throw new IllegalArgumentException("value %f must be greater than zero".formatted(value));
+  final class K12 extends AbstractModelParam<K12> {
+    K12(double value, double absError) {
+      super(value, absError);
+    }
+
+    @Override
+    K12 of(double value, double absError) {
+      return new K12(value, absError);
+    }
+
+    @Override
+    String toString(String base) {
+      return "k%s%s = %s".formatted(Strings.low(1), Strings.low(2), base);
+    }
+  }
+
+  final class K23 extends AbstractModelParam<K23> {
+    K23(double value, double absError) {
+      super(value, absError);
+    }
+
+    @Override
+    K23 of(double value, double absError) {
+      return new K23(value, absError);
+    }
+
+    @Override
+    String toString(String base) {
+      return "k%s%s = %s".formatted(Strings.low(2), Strings.low(3), base);
+    }
+  }
+
+  abstract sealed class NonNegativeModelParam<T extends ModelParam<T>> extends AbstractModelParam<T> {
+    NonNegativeModelParam(double value, double absError) {
+      if (value < 0.0) {
+        throw new IllegalArgumentException("value %f must be non-negative".formatted(value));
       }
       super(value, absError);
     }
   }
 
-  final class Rho1 extends PositiveModelParam<Rho1> {
+  final class Rho1 extends NonNegativeModelParam<Rho1> {
     public Rho1(double value, double absError) {
       super(value, absError);
     }
@@ -143,7 +175,7 @@ public sealed interface ModelParam<T extends ModelParam<T>> extends Mergeable<T>
     }
   }
 
-  final class Rho2 extends PositiveModelParam<Rho2> {
+  final class Rho2 extends NonNegativeModelParam<Rho2> {
     public Rho2(double value, double absError) {
       super(value, absError);
     }
@@ -159,13 +191,25 @@ public sealed interface ModelParam<T extends ModelParam<T>> extends Mergeable<T>
     }
   }
 
-  final class H extends PositiveModelParam<H> {
-    public H(double value, double absError) {
+  final class Rho3 extends NonNegativeModelParam<Rho3> {
+    public Rho3(double value, double absError) {
       super(value, absError);
     }
 
-    public H(double value) {
-      this(value, 0.0);
+    @Override
+    Rho3 of(double value, double absError) {
+      return new Rho3(value, absError);
+    }
+
+    @Override
+    String toString(String base) {
+      return Strings.rho(3, base);
+    }
+  }
+
+  final class H extends NonNegativeModelParam<H> {
+    public H(double value, double absError) {
+      super(value, absError);
     }
 
     @Override
@@ -176,6 +220,90 @@ public sealed interface ModelParam<T extends ModelParam<T>> extends Mergeable<T>
     @Override
     String toString(String base) {
       return "h = %s %s".formatted(base, MILLI(METRE));
+    }
+
+    @Override
+    double fromSI(double si) {
+      return Metrics.Length.METRE.to(si, MILLI(METRE));
+    }
+  }
+
+  final class H1 extends NonNegativeModelParam<H1> {
+    public H1(double value, double absError) {
+      super(value, absError);
+    }
+
+    @Override
+    H1 of(double value, double absError) {
+      return new H1(value, absError);
+    }
+
+    @Override
+    String toString(String base) {
+      return Strings.h(1, base);
+    }
+
+    @Override
+    double fromSI(double si) {
+      return Metrics.Length.METRE.to(si, MILLI(METRE));
+    }
+  }
+
+  final class H2 extends NonNegativeModelParam<H2> {
+    public H2(double value, double absError) {
+      super(value, absError);
+    }
+
+    @Override
+    H2 of(double value, double absError) {
+      return new H2(value, absError);
+    }
+
+    @Override
+    String toString(String base) {
+      return Strings.h(2, base);
+    }
+
+    @Override
+    double fromSI(double si) {
+      return Metrics.Length.METRE.to(si, MILLI(METRE));
+    }
+  }
+
+  final class DH1 extends NonNegativeModelParam<DH1> {
+    public DH1(double value, double absError) {
+      super(value, absError);
+    }
+
+    @Override
+    DH1 of(double value, double absError) {
+      return new DH1(value, absError);
+    }
+
+    @Override
+    String toString(String base) {
+      return "%s%s".formatted(Strings.CAP_DELTA, Strings.h(1, base));
+    }
+
+    @Override
+    double fromSI(double si) {
+      return Metrics.Length.METRE.to(si, MILLI(METRE));
+    }
+  }
+
+  final class DH2 extends NonNegativeModelParam<DH2> {
+    public DH2(double value, double absError) {
+      super(value, absError);
+    }
+
+    @Override
+    DH2 of(double value, double absError) {
+      return new DH2(value, absError);
+    }
+
+    @Override
+    String toString(String base) {
+      return "%s%s".formatted(Strings.CAP_DELTA, Strings.h(2, base));
     }
 
     @Override

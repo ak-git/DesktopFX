@@ -124,6 +124,73 @@ public sealed interface ParametricFunctional extends ModelConverter {
         return 0.0;
       }
 
+      protected final Model toAbsolute(Model model, double dh) {
+        Function<ElectrodeSystem.Inexact, double[]> shift = inexact -> {
+          Resistivity.Step1 r = Resistivity.of(inexact);
+          Resistivity.Apparent resistivity = r.apparent(model);
+          double apparent = r.apparent(measurement().ohms());
+          double derivativeApparentByPhi = r.apparent((measurement().ohmsDiff() / dh) / inexact.phiFactor());
+          return new double[] {apparent / resistivity.value(), derivativeApparentByPhi / resistivity.derivative()};
+        };
+
+        double[] baseRho1 = shift.apply(system());
+        double[] absError = Stream.of(Boolean.TRUE, Boolean.FALSE)
+            .map(upOrDown -> {
+              double[] doubles = shift.apply(system().shift(upOrDown));
+              for (int i = 0; i < baseRho1.length; i++) {
+                doubles[i] = Math.abs(doubles[i] - baseRho1[i]);
+              }
+              return doubles;
+            })
+            .reduce((doubles1, doubles2) -> {
+              double[] doubles = new double[Math.max(doubles1.length, doubles2.length)];
+              for (int i = 0; i < doubles.length; i++) {
+                doubles[i] = Math.max(doubles1[i], doubles2[i]);
+              }
+              return doubles;
+            })
+            .orElseThrow();
+
+        ModelParam.Rho1 rho1 = IntStream.range(0, baseRho1.length).mapToObj(i -> new ModelParam.Rho1(baseRho1[i], absError[i]))
+            .reduce(Mergeable::merge).orElseThrow();
+
+        if (model instanceof Model.Layer2Model.RelativeWithErrors(ModelParam.K k, ModelParam.H h, _)) {
+          double baseRho2 = K.of(k.value()).getRho2(rho1.value());
+
+          /// Как учесть $\Delta k$ и $\Delta \rho_1$ для $\rho_2$:
+          /// Если считать наихудший случай, функция $\rho_2(\rho_1, k) = \rho_1 \frac{1+k}{1-k}$
+          /// является монотонно возрастающей и по $\rho_1$, и по $k$ (для $k \in (-1, 1)$).
+          /// Поэтому экстремумы $\rho_2$ достигаются на согласованных границах:
+          /// - Максимум $\rho_2$: при $(\rho_1 + \Delta \rho_1)$ и $(k + \Delta k)$
+          /// - Минимум $\rho_2$: при $(\rho_1 - \Delta \rho_1)$ и $(k - \Delta k)$
+          /// Но тут можно перебирать и все комбинации
+          double rho2AbsError = IntStream.of(-1, 1).boxed()
+              .flatMap(a -> IntStream.of(-1, 1).mapToObj(b -> new int[] {a, b}))
+              .mapToDouble(ab -> {
+                K k12 = K.of(k.value() + ab[0] * k.absError());
+                double rho2 = k12.getRho2(rho1.value() + ab[1] * rho1.absError());
+                return Math.abs(rho2 - baseRho2);
+              })
+              .reduce(Double::max).orElseThrow();
+          ModelParam.Rho2 rho2 = new ModelParam.Rho2(baseRho2, rho2AbsError);
+
+          return new Model.Layer2Model.Absolute(rho1, rho2, h);
+        }
+        else if (model instanceof Model.Layer3DhModel.Relative(Model.Layer3Model.Relative relative, Model.P dp)) {
+          ModelParam.Rho2 rho2 = new ModelParam.Rho2(relative.k1().getRho2(rho1.value()), 0.0);
+          ModelParam.Rho3 rho3 = new ModelParam.Rho3(relative.k2().getRho2(rho2.value()), 0.0);
+          ModelParam.H1 h1 = new ModelParam.H1(relative.hStep() * relative.p().p1(), 0.0);
+          ModelParam.H2 h2 = new ModelParam.H2(relative.hStep() * relative.p().pSum(), 0.0);
+          Model.Layer3Model.Absolute absolute = new Model.Layer3Model.Absolute(rho1, rho2, rho3, h1, h2);
+          ModelParam.DH1 dh1 = new ModelParam.DH1(relative.hStep() * dp.p1(), 0.0);
+          ModelParam.DH2 dh2 = new ModelParam.DH2(relative.hStep() * dp.pSum(), 0.0);
+          return new Model.Layer3DhModel.Absolute(absolute, dh1, dh2);
+        }
+        else {
+          return model;
+        }
+      }
+
       private static final class Diff extends AbstractParametricFunctional<TetrapolarMeasurement.Diff> {
         private Diff(ElectrodeSystem.Inexact system, TetrapolarMeasurement.Diff measurement) {
           super(system, measurement);
@@ -158,61 +225,7 @@ public sealed interface ParametricFunctional extends ModelConverter {
 
         @Override
         public Model toAbsolute(Model model) {
-          if (model instanceof Model.Layer2Model.RelativeWithErrors(ModelParam.K k, ModelParam.H h, _)) {
-            Function<ElectrodeSystem.Inexact, double[]> shift = inexact -> {
-              Resistivity.Step1 r = Resistivity.of(inexact);
-              Resistivity.Apparent resistivity = r.apparent(model);
-              double apparent = r.apparent(measurement().ohms());
-              double derivativeApparentByPhi = r.apparent((measurement().ohmsDiff() / measurement().hDiff()) / inexact.phiFactor());
-              return new double[] {apparent / resistivity.value(), derivativeApparentByPhi / resistivity.derivative()};
-            };
-
-            double[] baseRho1 = shift.apply(system());
-            double[] absError = Stream.of(Boolean.TRUE, Boolean.FALSE)
-                .map(upOrDown -> {
-                  double[] doubles = shift.apply(system().shift(upOrDown));
-                  for (int i = 0; i < baseRho1.length; i++) {
-                    doubles[i] = Math.abs(doubles[i] - baseRho1[i]);
-                  }
-                  return doubles;
-                })
-                .reduce((doubles1, doubles2) -> {
-                  double[] doubles = new double[Math.max(doubles1.length, doubles2.length)];
-                  for (int i = 0; i < doubles.length; i++) {
-                    doubles[i] = Math.max(doubles1[i], doubles2[i]);
-                  }
-                  return doubles;
-                })
-                .orElseThrow();
-
-            ModelParam.Rho1 rho1 = IntStream.range(0, baseRho1.length).mapToObj(i -> new ModelParam.Rho1(baseRho1[i], absError[i]))
-                .reduce(Mergeable::merge).orElseThrow();
-
-            double baseRho2 = K.of(k.value()).getRho2(rho1.value());
-
-            /// Как учесть $\Delta k$ и $\Delta \rho_1$ для $\rho_2$:
-            /// Если считать наихудший случай, функция $\rho_2(\rho_1, k) = \rho_1 \frac{1+k}{1-k}$
-            /// является монотонно возрастающей и по $\rho_1$, и по $k$ (для $k \in (-1, 1)$).
-            /// Поэтому экстремумы $\rho_2$ достигаются на согласованных границах:
-            /// - Максимум $\rho_2$: при $(\rho_1 + \Delta \rho_1)$ и $(k + \Delta k)$
-            /// - Минимум $\rho_2$: при $(\rho_1 - \Delta \rho_1)$ и $(k - \Delta k)$
-            /// Но тут можно перебирать и все комбинации
-            double rho2AbsError = IntStream.of(-1, 1)
-                .boxed()
-                .flatMap(a -> IntStream.of(-1, 1).mapToObj(b -> new int[] {a, b}))
-                .mapToDouble(ab -> {
-                  K k12 = K.of(k.value() + ab[0] * k.absError());
-                  double rho2 = k12.getRho2(rho1.value() + ab[1] * rho1.absError());
-                  return Math.abs(rho2 - baseRho2);
-                })
-                .reduce(Double::max).orElseThrow();
-            ModelParam.Rho2 rho2 = new ModelParam.Rho2(baseRho2, rho2AbsError);
-
-            return new Model.Layer2Model.Absolute(rho1, rho2, h);
-          }
-          else {
-            return model;
-          }
+          return toAbsolute(model, measurement().hDiff());
         }
       }
 
@@ -276,6 +289,11 @@ public sealed interface ParametricFunctional extends ModelConverter {
               default -> throw new IllegalArgumentException("Unexpected value: " + layer);
             };
           };
+        }
+
+        @Override
+        public Model toAbsolute(Model model) {
+          return toAbsolute(model, measurement().hDiffMax());
         }
       }
 
