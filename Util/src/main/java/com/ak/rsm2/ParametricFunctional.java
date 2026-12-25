@@ -10,7 +10,6 @@ import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 import static java.lang.StrictMath.log;
 import static java.lang.StrictMath.log1p;
@@ -134,9 +133,9 @@ public sealed interface ParametricFunctional extends ModelConverter {
         };
 
         double[] baseRho1 = shift.apply(system());
-        double[] absError = Stream.of(Boolean.TRUE, Boolean.FALSE)
-            .map(upOrDown -> {
-              double[] doubles = shift.apply(system().shift(upOrDown));
+        double[] absError = system.shift()
+            .map(value -> {
+              double[] doubles = shift.apply(value);
               for (int i = 0; i < baseRho1.length; i++) {
                 doubles[i] = Math.abs(doubles[i] - baseRho1[i]);
               }

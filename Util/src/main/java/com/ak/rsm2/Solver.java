@@ -247,8 +247,6 @@ public sealed interface Solver {
       private final InvertibleCodec<Model, AnyGene<Number>> modelFactory;
       private final Cache<FitnessProvider.Alpha, Solution> alphaCache = Caffeine.newBuilder().maximumSize(1 << 6).build();
       private @Nullable ISeq<Phenotype<AnyGene<Number>, Double>> resetPopulation;
-      private @Nullable Model minMisfitModel;
-      private double minMisfit = Double.POSITIVE_INFINITY;
 
       private GeneticSolver(FitnessProvider fitnessProvider, Model origin, int size) {
         this.fitnessProvider = Objects.requireNonNull(fitnessProvider);
@@ -373,9 +371,7 @@ public sealed interface Solver {
           Function<Model, FitnessProvider.Fitness> fitness = fitnessProvider.apply(alpha);
           @Nullable EvolutionResult<AnyGene<Number>, Double> evolutionState = null;
           NelderMeadRefiner refiner = new NelderMeadRefiner(origin, fitness);
-          Solution bestSolution = minMisfitModel == null
-              ? new Solution(alpha, FitnessProvider.Fitness.MAX, new Model.Empty())
-              : refiner.apply(new Solution(alpha, fitness.apply(minMisfitModel), minMisfitModel));
+          Solution bestSolution = new Solution(alpha, FitnessProvider.Fitness.MAX, new Model.Empty());
           double previousEpochFitness = Double.POSITIVE_INFINITY;
           int stagnantEpochs = 0;
           final double maxMutation = 1.0 / Math.E;
@@ -397,12 +393,8 @@ public sealed interface Solver {
             // 1. Популяция крутится естественным путем (Дарвинизм)
             evolutionState = createEvolutionStream(engine, evolutionState).limit(1 << 6)
                 .reduce((_, second) -> second).orElseThrow();
-            // Использовать resetPopulation только на одной эпохе
-            resetPopulation = null;
-
             // 2. Отбираем топ-5 уникальных геометрий только для внешней проверки
             List<Solution> topDistinctCandidates = selectTopDistinctCandidates(evolutionState, alpha, fitness);
-
             // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
             bestSolution = refineCandidates(topDistinctCandidates, bestSolution, refiner);
 
@@ -433,12 +425,12 @@ public sealed interface Solver {
               stagnantEpochs = 0;
               previousEpochFitness = Double.POSITIVE_INFINITY;
             }
+            else {
+              // Использовать resetPopulation только на одной эпохе
+              resetPopulation = null;
+            }
           }
 
-          if (bestSolution.fitness().misfit() < minMisfit) {
-            minMisfit = bestSolution.fitness().misfit();
-            minMisfitModel = bestSolution.model();
-          }
           resetPopulation = updateResetPopulation(bestSolution, Objects.requireNonNull(evolutionState));
 
           if (bestSolution.model instanceof Model.Layer2Model.Relative layer2Model) {
@@ -485,12 +477,9 @@ public sealed interface Solver {
                 m -> m.values().stream().limit(5).toList()
             ));
 
-        if (topDistinctCandidates.isEmpty()) {
-          LOGGER.atInfo().log(() -> "No top distinct candidates found");
-        }
-        else {
+        if (!topDistinctCandidates.isEmpty()) {
           LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates::size)
-              .addKeyValue("topFitness", topDistinctCandidates.getFirst().fitness)
+              .addKeyValue("topFitness", () -> topDistinctCandidates.getFirst().fitness)
               .log(() ->
                   topDistinctCandidates.stream().map(s -> geometryKey(s.model).toString())
                       .collect(Collectors.joining(Strings.SEMICOLON))

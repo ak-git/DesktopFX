@@ -6,6 +6,8 @@ import com.ak.util.Metrics;
 
 import javax.measure.MetricPrefix;
 import java.util.Objects;
+import java.util.stream.DoubleStream;
+import java.util.stream.Stream;
 
 import static java.lang.StrictMath.pow;
 import static tech.units.indriya.unit.Units.METRE;
@@ -108,7 +110,7 @@ public sealed interface ElectrodeSystem {
 
     double hMin(K k);
 
-    Inexact shift(boolean upOrDown);
+    Stream<Inexact> shift();
 
     final class InexactBuilder implements Step2 {
       private record InexactRecord(Tetrapolar tetrapolar, double absError) implements Inexact {
@@ -180,12 +182,17 @@ public sealed interface ElectrodeSystem {
         }
 
         @Override
-        public Inexact shift(boolean upOrDown) {
-          double err = upOrDown ? absError : -absError;
-          if (sPU() < lCC()) {
-            err *= -1.0;
-          }
-          return new InexactRecord(new TetrapolarBuilder.TetrapolarRecord(sPU() + err, lCC() - err), absError);
+        public Stream<Inexact> shift() {
+          return DoubleStream.of(absError, -absError)
+              .map(err -> {
+                if (sPU() < lCC()) {
+                  err *= -1.0;
+                }
+                return err;
+              })
+              .mapToObj(err ->
+                  new InexactRecord(new TetrapolarBuilder.TetrapolarRecord(sPU() + err, lCC() - err), absError)
+              );
         }
 
         private double relativeError() {
