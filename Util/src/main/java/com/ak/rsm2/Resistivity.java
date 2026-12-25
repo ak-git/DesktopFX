@@ -97,7 +97,7 @@ public sealed interface Resistivity {
             double derivative = (apparent2.value() - apparent.value()) / (dp.pSum() * relative.hStep());
             yield new ApparentRecord(system, apparent.value(), derivative / system.phiFactor());
           }
-          default -> throw new IllegalStateException("Unexpected value: " + model);
+          default -> throw new IllegalArgumentException("Unexpected value: " + model);
         };
       }
 
