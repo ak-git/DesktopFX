@@ -31,7 +31,6 @@ import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.LongAdder;
 import java.util.function.DoubleBinaryOperator;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -183,10 +182,8 @@ public sealed interface Solver {
       private static double[] optimizeNelderMead(MultivariateFunction function, double[] initialGuess, double[] initialSteps) {
         double[] bestPoint = initialGuess.clone();
         double[] bestValue = {Double.POSITIVE_INFINITY};
-        LongAdder evaluations = new LongAdder();
 
         MultivariateFunction trackedFunction = point -> {
-          evaluations.increment();
           double val = function.value(point);
           if (val < bestValue[0]) {
             bestValue[0] = val;
@@ -206,7 +203,6 @@ public sealed interface Solver {
               new NelderMeadTransform(),
               new InitialGuess(initialGuess)
           );
-          LOGGER.atDebug().addKeyValue("evaluations", evaluations::toString).log(() -> Arrays.toString(pair.getPoint()));
           return pair.getPoint();
         }
         catch (TooManyEvaluationsException e) {
