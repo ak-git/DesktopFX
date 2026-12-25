@@ -7,6 +7,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
@@ -149,6 +151,46 @@ class ElectrodeSystemTest {
       assertThatIllegalArgumentException()
           .isThrownBy(() -> ElectrodeSystem.builder(units).tetrapolar(10.0, 20.0).absError(0.0).build())
           .withMessage("absError cannot be zero");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        10 | 30 | 0.1 | METRE
+        10 | 30 | 0.1 | MILLI
+        """)
+    void shift(double sPU, double lCC, double absError, Metrics.Length units) {
+      ElectrodeSystem.Inexact inexact = ElectrodeSystem.builder(units).tetrapolar(sPU, lCC).absError(absError).build();
+      List<ElectrodeSystem.Inexact> shifted = inexact.shift().toList();
+
+      assertThat(shifted).hasSize(2);
+      assertAll("shift produces two candidates with sPU±absError and lCC∓absError",
+          () -> assertThat(shifted.getFirst().sPU()).isCloseTo(units.toSI(sPU - absError), withinPercentage(0.1)),
+          () -> assertThat(shifted.getFirst().lCC()).isCloseTo(units.toSI(lCC + absError), withinPercentage(0.1)),
+          () -> assertThat(shifted.getLast().sPU()).isCloseTo(units.toSI(sPU + absError), withinPercentage(0.1)),
+          () -> assertThat(shifted.getLast().lCC()).isCloseTo(units.toSI(lCC - absError), withinPercentage(0.1))
+      );
+      shifted.forEach(i -> assertThat(i.apparentRhoRelativeError()).as(() -> "absError preserved after shift").isPositive());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        30 | 10 | 0.1 | METRE
+        """)
+    void shiftWhenSPUGreaterThanOrEqualsLCC(double sPU, double lCC, double absError, Metrics.Length units) {
+      ElectrodeSystem.Inexact inexact = ElectrodeSystem.builder(units).tetrapolar(sPU, lCC).absError(absError).build();
+      List<ElectrodeSystem.Inexact> shifted = inexact.shift().toList();
+
+      assertThat(shifted).hasSize(2);
+
+      // When sPU >= lCC, the sign is NOT flipped, so:
+      // first element: sPU + absError, lCC - absError
+      // second element: sPU - absError, lCC + absError
+      assertAll("shift when sPU >= lCC (no sign flip)",
+          () -> assertThat(shifted.getFirst().sPU()).isCloseTo(units.toSI(sPU + absError), withinPercentage(0.1)),
+          () -> assertThat(shifted.getFirst().lCC()).isCloseTo(units.toSI(lCC - absError), withinPercentage(0.1)),
+          () -> assertThat(shifted.getLast().sPU()).isCloseTo(units.toSI(sPU - absError), withinPercentage(0.1)),
+          () -> assertThat(shifted.getLast().lCC()).isCloseTo(units.toSI(lCC + absError), withinPercentage(0.1))
+      );
     }
   }
 }
