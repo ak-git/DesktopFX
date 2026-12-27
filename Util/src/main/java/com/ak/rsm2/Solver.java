@@ -141,15 +141,17 @@ public sealed interface Solver {
             yield new Model.Layer2DhModel.Relative(K.of(opt[0]), opt[1], opt[2]);
           }
           case Model.Layer3DhModel.Relative(Model.Layer3Model.Relative(K k1, K k2, double hStep, Model.P p), Model.P dp)
-              when origin instanceof Model.Layer3DhModel.Relative(Model.Layer3Model.Relative l3Ext, _) -> {
+              when origin instanceof Model.Layer3DhModel.Relative(Model.Layer3Model.Relative l3Ext, Model.P dpExt) -> {
             double k1Min = Math.min(l3Ext.k1().value(), 0);
             double k1Max = Math.max(0, l3Ext.k1().value());
             double k2Min = Math.min(l3Ext.k2().value(), 0);
             double k2Max = Math.max(0, l3Ext.k2().value());
-            double[] init = {k1.value(), k2.value(), p.p1(), p.p2mp1()};
+            double[] init = {k1.value(), k2.value(), p.p1(), p.p2mp1(), dp.p1(), dp.p2mp1()};
             double[] steps = {
                 directedStep(init[0], k1Min, k1Max, 0.05),
                 directedStep(init[1], k2Min, k2Max, 0.05),
+                3.0,
+                3.0,
                 3.0,
                 3.0
             };
@@ -157,14 +159,16 @@ public sealed interface Solver {
               if (point[0] < k1Min || point[0] > k1Max ||
                   point[1] < k2Min || point[1] > k2Max ||
                   point[2] < 1 || point[2] > l3Ext.p().p1() ||
-                  point[3] < 1 || point[3] > l3Ext.p().p2mp1()) {
+                  point[3] < 1 || point[3] > l3Ext.p().p2mp1() ||
+                  point[4] < 0 || point[4] > dpExt.p1() ||
+                  point[5] < 0 || point[5] > dpExt.p2mp1()) {
                 return Double.POSITIVE_INFINITY;
               }
               return fitness.apply(new Model.Layer3DhModel.Relative(
-                  new Model.Layer3Model.Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(point[2], point[3])), dp)).value();
+                  new Model.Layer3Model.Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(point[2], point[3])), new Model.P(point[4], point[5]))).value();
             }, init, steps);
             yield new Model.Layer3DhModel.Relative(
-                new Model.Layer3Model.Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(opt[2], opt[3])), dp);
+                new Model.Layer3Model.Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(opt[2], opt[3])), new Model.P(opt[4], opt[5]));
           }
           default -> current.model;
         };
@@ -358,8 +362,8 @@ public sealed interface Solver {
       }
 
       private static Object geometryKey(Model model) {
-        if (model instanceof Model.Layer3DhModel.Relative(_, Model.P dp)) {
-          return dp;
+        if (model instanceof Model.Layer3DhModel.Relative(Model.Layer3Model.Relative relative, Model.P dp)) {
+          return List.of(relative.p(), dp);
         }
         else {
           return model;
@@ -375,8 +379,8 @@ public sealed interface Solver {
           double previousEpochFitness = Double.POSITIVE_INFINITY;
           int stagnantEpochs = 0;
           final double maxMutation = 1.0 / Math.E;
-          final double minMutation = 0.10;
-          final double decayFactor = 0.9;
+          final double minMutation = 0.1;
+          final double decayFactor = 0.85;
 
           for (int epoch = 0, totalEpochs = 1 << 4; epoch < totalEpochs; epoch++) {
             double mutationRate = minMutation + (maxMutation - minMutation) * StrictMath.pow(decayFactor, epoch);
@@ -395,6 +399,11 @@ public sealed interface Solver {
                 .reduce((_, second) -> second).orElseThrow();
             // 2. Отбираем топ-5 уникальных геометрий только для внешней проверки
             List<Solution> topDistinctCandidates = selectTopDistinctCandidates(evolutionState, alpha, fitness);
+            LOGGER.atDebug()
+                .addKeyValue("Эпоха", "%02d/%02d".formatted(epoch + 1, totalEpochs))
+                .addKeyValue("Поколение", "%03d".formatted(evolutionState.generation()))
+                .addKeyValue("Мутация", "%04.1f %%".formatted(mutationRate * 100))
+                .log(topDistinctCandidates.getFirst()::toString);
             // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
             bestSolution = refineCandidates(topDistinctCandidates, bestSolution, refiner);
 
@@ -405,12 +414,6 @@ public sealed interface Solver {
               stagnantEpochs = 0;
               previousEpochFitness = bestSolution.fitness.value();
             }
-
-            LOGGER.atDebug().addKeyValue("Эпоха", "%02d/%02d".formatted(epoch + 1, totalEpochs))
-                .addKeyValue("Поколение", "%03d".formatted(evolutionState.generation()))
-                .addKeyValue("topCandidates", topDistinctCandidates::size)
-                .addKeyValue("Мутация", "%04.1f %%".formatted(mutationRate * 100))
-                .log(Objects.requireNonNull(bestSolution)::toString);
 
             if (bestSolution.fitness.value() < STOP_FITNESS) {
               break;
@@ -477,53 +480,24 @@ public sealed interface Solver {
                 m -> m.values().stream().limit(5).toList()
             ));
 
-        if (!topDistinctCandidates.isEmpty()) {
-          LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates::size)
-              .addKeyValue("topFitness", () -> topDistinctCandidates.getFirst().fitness)
-              .log(() ->
-                  topDistinctCandidates.stream().map(s -> geometryKey(s.model).toString())
-                      .collect(Collectors.joining(Strings.SEMICOLON))
-              );
-        }
+        LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates::size)
+            .log(() ->
+                topDistinctCandidates.stream().map(s -> geometryKey(s.model).toString())
+                    .collect(Collectors.joining(Strings.SEMICOLON))
+            );
         return topDistinctCandidates;
       }
 
       private static Solution refineCandidates(Iterable<Solution> candidates, Solution currentBest, NelderMeadRefiner refiner) {
         Solution bestSolution = currentBest;
         for (Solution candidate : candidates) {
-          // Стартовая точка — сам кандидат
-          bestSolution = tryRefine(candidate, bestSolution, refiner);
-
-          // Вариации: 3 случайных смещения непрерывных параметров
-          for (int i = 0; i < 3; i++) {
-            Solution perturbed = perturbCandidate(candidate);
-            bestSolution = tryRefine(perturbed, bestSolution, refiner);
+          Solution refined = refiner.apply(candidate);
+          if (refined.fitness.value() < bestSolution.fitness.value()) {
+            bestSolution = refined;
+            LOGGER.atDebug().log(bestSolution::toString);
           }
         }
         return bestSolution;
-      }
-
-      private static Solution tryRefine(Solution candidate, Solution currentBest, NelderMeadRefiner refiner) {
-        Solution refined = refiner.apply(candidate);
-        return refined.fitness.value() < currentBest.fitness.value() ? refined : currentBest;
-      }
-
-      private static Solution perturbCandidate(Solution candidate) {
-        Model model = candidate.model;
-        if (model instanceof Model.Layer3DhModel.Relative(Model.Layer3Model.Relative l3, Model.P dp)) {
-          double dk1 = Math.abs(l3.k1().value()) * 0.1;
-          double dk2 = Math.abs(l3.k2().value()) * 0.1;
-          model = new Model.Layer3DhModel.Relative(
-              new Model.Layer3Model.Relative(
-                  K.of(l3.k1().value() + ThreadLocalRandom.current().nextDouble(-dk1, dk1)),
-                  K.of(l3.k2().value() + ThreadLocalRandom.current().nextDouble(-dk2, dk2)),
-                  l3.hStep(),
-                  l3.p()
-              ),
-              dp
-          );
-        }
-        return new Solution(candidate.alpha, candidate.fitness, model);
       }
 
       private ISeq<Phenotype<AnyGene<Number>, Double>> updateResetPopulation(Solution bestSolution, EvolutionResult<AnyGene<Number>, Double> evolutionState) {
@@ -705,7 +679,7 @@ public sealed interface Solver {
     @Override
     public Solver build() {
       return new GeneticSolver(
-          new FitnessProvider.FitnessProviderRecord(parametricFunctionals), Objects.requireNonNull(origin), 1 << 10
+          new FitnessProvider.FitnessProviderRecord(parametricFunctionals), Objects.requireNonNull(origin), 1 << 11
       );
     }
   }
