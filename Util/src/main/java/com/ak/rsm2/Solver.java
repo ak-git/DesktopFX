@@ -3,7 +3,6 @@ package com.ak.rsm2;
 import com.ak.util.Builder;
 import com.ak.util.Metrics;
 import com.ak.util.Numbers;
-import com.ak.util.Strings;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.jenetics.*;
@@ -26,8 +25,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
@@ -85,7 +82,7 @@ public sealed interface Solver {
   }
 
   final class SolverBuilder<M extends TetrapolarMeasurement> implements Step1<M>, Step2<M>, Step4<M>, Step5<M>, Builder<Solver> {
-    private static final double STOP_FITNESS = 1.0e-6;
+    private static final double STOP_FITNESS = 1.0e-5;
 
     private record NelderMeadRefiner(Model origin,
                                      Function<Model, FitnessProvider.Fitness> fitness) implements UnaryOperator<Solution> {
@@ -147,13 +144,14 @@ public sealed interface Solver {
             double k2Min = Math.min(l3Ext.k2().value(), 0);
             double k2Max = Math.max(0, l3Ext.k2().value());
             double[] init = {k1.value(), k2.value(), p.p1(), p.p2mp1(), dp.p1(), dp.p2mp1()};
+            int pStep = Math.clamp(dpExt.p1() / 2 - 1L, 1, dpExt.p1() / 2);
             double[] steps = {
                 directedStep(init[0], k1Min, k1Max, 0.05),
                 directedStep(init[1], k2Min, k2Max, 0.05),
-                3.0,
-                3.0,
-                3.0,
-                3.0
+                directedStep(init[2], 1, l3Ext.p().p1(), pStep),
+                directedStep(init[3], 1, l3Ext.p().p2mp1(), pStep),
+                directedStep(init[4], 0, dpExt.p1(), pStep),
+                directedStep(init[5], 0, dpExt.p2mp1(), pStep),
             };
             double[] opt = optimizeNelderMead(point -> {
               if (point[0] < k1Min || point[0] > k1Max ||
@@ -198,7 +196,7 @@ public sealed interface Solver {
 
         try {
           PointValuePair pair = new SimplexOptimizer(
-              new SimpleValueChecker(STOP_FITNESS * 10.0, STOP_FITNESS)
+              new SimpleValueChecker(STOP_FITNESS, STOP_FITNESS / 10.0)
           ).optimize(
               new MaxEval(MAX_SIMPLEX_EVALUATIONS),
               new ObjectiveFunction(trackedFunction),
@@ -267,7 +265,7 @@ public sealed interface Solver {
               ),
               chromosomes -> new Model.Layer2Model.Relative(
                   K.of(chromosomes.get(0).gene().allele().doubleValue()),
-                  round6(chromosomes.get(1).gene().allele().doubleValue())
+                  Numbers.round(chromosomes.get(1).gene().allele().doubleValue(), 6)
               ),
               model -> {
                 if (model instanceof Model.Layer2Model.Relative(K k, double h)) {
@@ -287,9 +285,9 @@ public sealed interface Solver {
                       AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(Math.min(dhExtremal, 0), Math.max(0, dhExtremal)))
                   ),
                   chromosomes -> new Model.Layer2DhModel.Relative(
-                      K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
-                      round6(chromosomes.get(1).gene().allele().doubleValue()),
-                      round6(chromosomes.get(2).gene().allele().doubleValue())
+                      K.of(Numbers.round(chromosomes.get(0).gene().allele().doubleValue(), 3)),
+                      Numbers.round(chromosomes.get(1).gene().allele().doubleValue(), 6),
+                      Numbers.round(chromosomes.get(2).gene().allele().doubleValue(), 6)
                   ),
                   model -> {
                     if (model instanceof Model.Layer2DhModel.Relative(
@@ -325,8 +323,8 @@ public sealed interface Solver {
                   },
                   chromosomes -> {
                     Model.Layer3Model.Relative layer3Relative = new Model.Layer3Model.Relative(
-                        K.of(round3(chromosomes.get(0).gene().allele().doubleValue())),
-                        K.of(round3(chromosomes.get(1).gene().allele().doubleValue())),
+                        K.of(Numbers.round(chromosomes.get(0).gene().allele().doubleValue(), 3)),
+                        K.of(Numbers.round(chromosomes.get(1).gene().allele().doubleValue(), 3)),
                         layer3Extremal.hStep(),
                         new Model.P(chromosomes.get(2).gene().allele().intValue(), chromosomes.get(3).gene().allele().intValue())
                     );
@@ -353,23 +351,6 @@ public sealed interface Solver {
         };
       }
 
-      private static double round3(double x) {
-        return BigDecimal.valueOf(x).setScale(3, RoundingMode.HALF_EVEN).doubleValue();
-      }
-
-      private static double round6(double x) {
-        return BigDecimal.valueOf(x).setScale(6, RoundingMode.HALF_EVEN).doubleValue();
-      }
-
-      private static Object geometryKey(Model model) {
-        if (model instanceof Model.Layer3DhModel.Relative(Model.Layer3Model.Relative relative, Model.P dp)) {
-          return List.of(relative.p(), dp);
-        }
-        else {
-          return model;
-        }
-      }
-
       private Solution innerSolve(FitnessProvider.Alpha alpha) {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
           Function<Model, FitnessProvider.Fitness> fitness = fitnessProvider.apply(alpha);
@@ -391,7 +372,7 @@ public sealed interface Solver {
                 .survivorsSelector(new EliteSelector<>(eliteSize))
                 .selector(new TournamentSelector<>(parentSize))
                 .offspringSelector(new TournamentSelector<>(offspringSize))
-                .alterers(new Mutator<>(mutationRate), new UniformCrossover<>(0.3))
+                .alterers(new Mutator<>(mutationRate), new UniformCrossover<>(0.6))
                 .build();
 
             // 1. Популяция крутится естественным путем (Дарвинизм)
@@ -415,7 +396,7 @@ public sealed interface Solver {
               previousEpochFitness = bestSolution.fitness.value();
             }
 
-            if (bestSolution.fitness.value() < STOP_FITNESS) {
+            if (bestSolution.fitness.misfit() < STOP_FITNESS) {
               break;
             }
 
@@ -434,7 +415,7 @@ public sealed interface Solver {
             }
           }
 
-          resetPopulation = updateResetPopulation(bestSolution, Objects.requireNonNull(evolutionState));
+          resetPopulation = updateResetPopulation(bestSolution, evolutionState);
 
           if (bestSolution.model instanceof Model.Layer2Model.Relative layer2Model) {
             Model.Layer2Model.RelativeWithErrors relativeWithErrors = calculateErrors(
@@ -452,7 +433,7 @@ public sealed interface Solver {
           EvolutionStreamable<AnyGene<Number>, Double> engine,
           @Nullable EvolutionResult<AnyGene<Number>, Double> evolutionState) {
         if (resetPopulation != null) {
-          return engine.stream(resetPopulation);
+          return engine.stream(resetPopulation, evolutionState == null ? 0 : evolutionState.generation());
         }
         if (evolutionState != null) {
           return engine.stream(evolutionState.population(), evolutionState.generation());
@@ -469,22 +450,25 @@ public sealed interface Solver {
               return new Solution(alpha, fitness.apply(m), m);
             })
             .filter(s -> Double.isFinite(s.fitness.value()))
-            .sorted(Comparator.comparingDouble(s -> s.fitness.value()))
-            .collect(Collectors.collectingAndThen(
-                Collectors.toMap(
-                    s -> geometryKey(s.model),
-                    Function.identity(),
-                    (s1, _) -> s1,
-                    LinkedHashMap::new
-                ),
-                m -> m.values().stream().limit(5).toList()
-            ));
-
-        LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates::size)
-            .log(() ->
-                topDistinctCandidates.stream().map(s -> geometryKey(s.model).toString())
-                    .collect(Collectors.joining(Strings.SEMICOLON))
+            .collect(
+                Collectors.collectingAndThen(
+                    Collectors.toMap(s -> {
+                          if (s.model instanceof Model.Layer3DhModel.Relative(
+                              _, Model.P dp
+                          )) {
+                            return dp;
+                          }
+                          else {
+                            return s.model;
+                          }
+                        }, Function.identity(),
+                        (s1, s2) -> s1.fitness.value() < s2.fitness.value() ? s1 : s2,
+                        LinkedHashMap::new
+                    ),
+                    m -> m.values().stream().limit(5).toList()
+                )
             );
+        LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates::size).log(topDistinctCandidates::toString);
         return topDistinctCandidates;
       }
 
@@ -679,7 +663,7 @@ public sealed interface Solver {
     @Override
     public Solver build() {
       return new GeneticSolver(
-          new FitnessProvider.FitnessProviderRecord(parametricFunctionals), Objects.requireNonNull(origin), 1 << 11
+          new FitnessProvider.FitnessProviderRecord(parametricFunctionals), Objects.requireNonNull(origin), 1 << 10
       );
     }
   }

@@ -28,6 +28,10 @@ public enum Numbers {
     return x -> BigDecimal.valueOf(x).setScale(afterZero, RoundingMode.HALF_EVEN).doubleValue();
   }
 
+  public static double round(double x, int scale) {
+    return BigDecimal.valueOf(x).setScale(scale, RoundingMode.HALF_EVEN).doubleValue();
+  }
+
   public static int toInt(double value) {
     return Math.toIntExact(Math.round(value));
   }
