@@ -7,7 +7,6 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.jenetics.*;
 import io.jenetics.engine.*;
-import io.jenetics.util.ISeq;
 import org.apache.commons.math4.legacy.analysis.MultivariateFunction;
 import org.apache.commons.math4.legacy.analysis.interpolation.AkimaSplineInterpolator;
 import org.apache.commons.math4.legacy.analysis.interpolation.UnivariateInterpolator;
@@ -33,6 +32,7 @@ import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.DoubleStream;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 public sealed interface Solver {
@@ -248,7 +248,6 @@ public sealed interface Solver {
       private final Model origin;
       private final InvertibleCodec<Model, AnyGene<Number>> modelFactory;
       private final Cache<FitnessProvider.Alpha, Solution> alphaCache = Caffeine.newBuilder().maximumSize(1 << 6).build();
-      private @Nullable ISeq<Phenotype<AnyGene<Number>, Double>> resetPopulation;
 
       private GeneticSolver(FitnessProvider fitnessProvider, Model origin, int size) {
         this.fitnessProvider = Objects.requireNonNull(fitnessProvider);
@@ -357,13 +356,11 @@ public sealed interface Solver {
           @Nullable EvolutionResult<AnyGene<Number>, Double> evolutionState = null;
           NelderMeadRefiner refiner = new NelderMeadRefiner(origin, fitness);
           Solution bestSolution = new Solution(alpha, FitnessProvider.Fitness.MAX, new Model.Empty());
-          double previousEpochFitness = Double.POSITIVE_INFINITY;
-          int stagnantEpochs = 0;
           final double maxMutation = 1.0 / Math.E;
           final double minMutation = 0.1;
           final double decayFactor = 0.85;
 
-          for (int epoch = 0, totalEpochs = 1 << 4; epoch < totalEpochs; epoch++) {
+          for (int epoch = 0, totalEpochs = 1 << 3; epoch < totalEpochs; epoch++) {
             double mutationRate = minMutation + (maxMutation - minMutation) * StrictMath.pow(decayFactor, epoch);
             Engine<AnyGene<Number>, Double> engine = Engine.builder(model -> fitness.apply(model).value(), modelFactory)
                 .populationSize(size)
@@ -374,48 +371,23 @@ public sealed interface Solver {
                 .offspringSelector(new TournamentSelector<>(offspringSize))
                 .alterers(new Mutator<>(mutationRate), new UniformCrossover<>(0.6))
                 .build();
-
             // 1. Популяция крутится естественным путем (Дарвинизм)
-            evolutionState = createEvolutionStream(engine, evolutionState).limit(1 << 6)
+            evolutionState = createEvolutionStream(engine, evolutionState).limit(1 << 3)
                 .reduce((_, second) -> second).orElseThrow();
-            // 2. Отбираем топ-5 уникальных геометрий только для внешней проверки
-            List<Solution> topDistinctCandidates = selectTopDistinctCandidates(evolutionState, alpha, fitness);
             LOGGER.atDebug()
                 .addKeyValue("Эпоха", "%02d/%02d".formatted(epoch + 1, totalEpochs))
                 .addKeyValue("Поколение", "%03d".formatted(evolutionState.generation()))
                 .addKeyValue("Мутация", "%04.1f %%".formatted(mutationRate * 100))
-                .log(topDistinctCandidates.getFirst()::toString);
-            // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
-            bestSolution = refineCandidates(topDistinctCandidates, bestSolution, refiner);
-
-            if (previousEpochFitness - bestSolution.fitness.value() < STOP_FITNESS) {
-              stagnantEpochs++;
-            }
-            else {
-              stagnantEpochs = 0;
-              previousEpochFitness = bestSolution.fitness.value();
-            }
-
-            if (bestSolution.fitness.misfit() < STOP_FITNESS) {
-              break;
-            }
-
-            // Стагнация: fitness не улучшается — сброс после половины эпох
-            if (epoch > totalEpochs / 2 - 1 && stagnantEpochs > 4) {
-              resetPopulation = Stream.generate(
-                      () -> Phenotype.<AnyGene<Number>, Double>of(modelFactory.encoding().newInstance(), 0))
-                  .limit(size)
-                  .collect(ISeq.toISeq());
-              stagnantEpochs = 0;
-              previousEpochFitness = Double.POSITIVE_INFINITY;
-            }
-            else {
-              // Использовать resetPopulation только на одной эпохе
-              resetPopulation = null;
-            }
+                .addKeyValue("fitness", "%.4f".formatted(evolutionState.bestFitness()))
+                .log(modelFactory.decode(evolutionState.bestPhenotype().genotype())::toString);
           }
-
-          resetPopulation = updateResetPopulation(bestSolution, evolutionState);
+          // 2. Отбираем топ уникальных геометрий только для внешней проверки
+          List<Solution> topDistinctCandidates = selectTopDistinctCandidates(evolutionState, alpha, fitness);
+          LOGGER.atDebug()
+              .addKeyValue("Поколение", "%03d".formatted(evolutionState.generation()))
+              .log(topDistinctCandidates.getFirst()::toString);
+          // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
+          bestSolution = refineCandidates(topDistinctCandidates, bestSolution, refiner);
 
           if (bestSolution.model instanceof Model.Layer2Model.Relative layer2Model) {
             Model.Layer2Model.RelativeWithErrors relativeWithErrors = calculateErrors(
@@ -429,12 +401,9 @@ public sealed interface Solver {
         }
       }
 
-      private EvolutionStream<AnyGene<Number>, Double> createEvolutionStream(
+      private static EvolutionStream<AnyGene<Number>, Double> createEvolutionStream(
           EvolutionStreamable<AnyGene<Number>, Double> engine,
           @Nullable EvolutionResult<AnyGene<Number>, Double> evolutionState) {
-        if (resetPopulation != null) {
-          return engine.stream(resetPopulation, evolutionState == null ? 0 : evolutionState.generation());
-        }
         if (evolutionState != null) {
           return engine.stream(evolutionState.population(), evolutionState.generation());
         }
@@ -450,13 +419,15 @@ public sealed interface Solver {
               return new Solution(alpha, fitness.apply(m), m);
             })
             .filter(s -> Double.isFinite(s.fitness.value()))
+            .distinct()
+            .sorted(Comparator.comparing(s -> s.fitness.value()))
             .collect(
                 Collectors.collectingAndThen(
                     Collectors.toMap(s -> {
                           if (s.model instanceof Model.Layer3DhModel.Relative(
-                              _, Model.P dp
+                              Model.Layer3Model.Relative relative, Model.P dp
                           )) {
-                            return dp;
+                            return List.of(relative, dp);
                           }
                           else {
                             return s.model;
@@ -465,7 +436,7 @@ public sealed interface Solver {
                         (s1, s2) -> s1.fitness.value() < s2.fitness.value() ? s1 : s2,
                         LinkedHashMap::new
                     ),
-                    m -> m.values().stream().limit(5).toList()
+                    m -> m.values().stream().limit(1 << 3).toList()
                 )
             );
         LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates::size).log(topDistinctCandidates::toString);
@@ -482,22 +453,6 @@ public sealed interface Solver {
           }
         }
         return bestSolution;
-      }
-
-      private ISeq<Phenotype<AnyGene<Number>, Double>> updateResetPopulation(Solution bestSolution, EvolutionResult<AnyGene<Number>, Double> evolutionState) {
-        Phenotype<AnyGene<Number>, Double> refinedPhenotype = Phenotype.of(modelFactory.encode(bestSolution.model()), 0);
-        var survivors = Stream.concat(
-            Stream.generate(() -> refinedPhenotype).limit(eliteSize),
-            evolutionState.population().stream()
-                .map(p -> Phenotype.<AnyGene<Number>, Double>of(p.genotype(), 0))
-                .distinct()
-                .limit(eliteSize)
-        );
-        return Stream.concat(
-                survivors,
-                Stream.generate(() -> Phenotype.<AnyGene<Number>, Double>of(modelFactory.encoding().newInstance(), 0))
-            )
-            .limit(size).collect(ISeq.toISeq());
       }
 
       /**
@@ -561,7 +516,10 @@ public sealed interface Solver {
       }
 
       private Solution solve(double alpha) {
-        return alphaCache.get(new FitnessProvider.Alpha(alpha), this::innerSolve);
+        return alphaCache.get(new FitnessProvider.Alpha(alpha),
+            a -> IntStream.range(0, 1 << 4).parallel().mapToObj(_ -> innerSolve(a))
+                .min(Comparator.comparingDouble(s -> s.fitness().value())).orElseThrow()
+        );
       }
 
       @Override
@@ -663,7 +621,7 @@ public sealed interface Solver {
     @Override
     public Solver build() {
       return new GeneticSolver(
-          new FitnessProvider.FitnessProviderRecord(parametricFunctionals), Objects.requireNonNull(origin), 1 << 10
+          new FitnessProvider.FitnessProviderRecord(parametricFunctionals), Objects.requireNonNull(origin), 1 << 9
       );
     }
   }
