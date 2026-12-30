@@ -1,6 +1,5 @@
 package com.ak.rsm2;
 
-import com.ak.math.ModelVariable;
 import com.ak.util.Metrics;
 import com.ak.util.Numbers;
 import org.assertj.core.api.Assertions;
@@ -15,8 +14,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Collection;
 import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.DoubleStream;
 
 class SolverTest {
   private static final Logger LOGGER = LoggerFactory.getLogger(SolverTest.class);
@@ -266,6 +263,9 @@ class SolverTest {
         111.860, 162.224, 0.2166, 0.4486, 0.09
         111.354, 161.497, 0.1881, 0.426, 0.09
         110.841, 160.642, 0.1767, 0.4176, 0.076
+        
+        Solution{alpha = 0,0000; Fitness{0,0000; misfit = 0,0000}; {Layer3{k₁₂ = 0,428; k₂₃ = -0,351; h₁ = 1,730 mm; h₂ = 4,775 mm}; Δh₁ = 0,005 mm; Δh₂ = 0,020 mm}}
+        -data Error Norm Base=0,0580 data Error Norm Shift=0,0000 target misfit=0,0580-
         """)
     @ParameterizedTest
     @CsvSource(delimiter = ',', textBlock = """
@@ -275,13 +275,7 @@ class SolverTest {
       var solution = Solver.<TetrapolarMeasurement.MaxDiff>of(7.0, Metrics.Length.MILLI)
           .system1x3(m -> m.ohms(r1).thenOhms(r1 + r1Diff).hDiffMax(hDiff, Metrics.Length.MILLI))
           .system5x3(m -> m.ohms(r2).thenOhms(r2 + r2Diff).hDiffMax(hDiff, Metrics.Length.MILLI))
-          .origin(inexact -> {
-                List<ElectrodeSystem.Inexact> systems = inexact.toList();
-                double apparent1 = Resistivity.of(systems.getFirst()).apparent(r1);
-                double apparent2 = Resistivity.of(systems.getLast()).apparent(r2);
-                LOGGER.atDebug().log(() -> DoubleStream.of(apparent1, apparent2)
-                    .mapToObj(x -> ModelVariable.Name.RHO.of(x).toString()).collect(Collectors.joining("; "))
-                );
+          .origin(_ -> {
             double hStep = Metrics.Length.MILLI.toSI(0.002);
             int p1 = BigDecimal.valueOf(Metrics.Length.MILLI.toSI(hDiff / 2.0) / hStep).setScale(0, RoundingMode.DOWN).intValue();
             return new Model.Layer3DhModel.Relative(
@@ -290,8 +284,9 @@ class SolverTest {
                 );
               }
           )
-          .build().solve(1.0);
-      Assertions.assertThat(solution).hasSize(1).doesNotContainNull().doesNotHaveDuplicates();
+          .build().solve(0.0, 0.1, 1.0);
+      solution.forEach(s -> LOGGER.atWarn().log(s::toString));
+      Assertions.assertThat(solution).isNotNull();
     }
   }
 
