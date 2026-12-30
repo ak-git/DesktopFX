@@ -1,14 +1,11 @@
 package com.ak.rsm2;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
-
 import java.util.Collection;
 import java.util.List;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.stream.DoubleStream;
 
-sealed interface FitnessProvider extends Function<FitnessProvider.Alpha, Function<Model, FitnessProvider.Fitness>>, ModelConverter {
+sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model, FitnessProvider.Fitness>, ModelConverter {
   double dataErrorNormBase();
 
   @Override
@@ -65,28 +62,25 @@ sealed interface FitnessProvider extends Function<FitnessProvider.Alpha, Functio
     }
 
     @Override
-    public Function<Model, Fitness> apply(Alpha alpha) {
-      Cache<Model, Fitness> fitnessCache = Caffeine.newBuilder().maximumSize(1 << 16).build();
-      return model -> fitnessCache.get(model, m -> {
-        double stab = parametricFunctionals.stream()
-            .mapToDouble(f -> f.regularization(ParametricFunctional.Regularization.ZERO_MAX_LOG).applyAsDouble(m))
-            .sum();
-        if (Double.isFinite(stab)) {
-          double misfit = parametricFunctionals.stream()
-              .mapToDouble(f -> f.misfit().applyAsDouble(m)).reduce(StrictMath::hypot).orElseThrow();
-          if (Double.isFinite(misfit)) {
-            var parametricFunctionals = this.parametricFunctionals.stream().toList();
-            for (int i = 1; i < parametricFunctionals.size(); i++) {
-              double v2 = parametricFunctionals.get(i).misfitShared().applyAsDouble(m);
-              double v1 = parametricFunctionals.get(i - 1).misfitShared().applyAsDouble(m);
-              misfit = StrictMath.hypot(misfit, v2 - v1);
-            }
-            double value = StrictMath.hypot(misfit, StrictMath.sqrt(alpha.value() * stab));
-            return new Fitness(value, misfit);
+    public Fitness apply(Alpha alpha, Model model) {
+      double stab = parametricFunctionals.stream()
+          .mapToDouble(f -> f.regularization(ParametricFunctional.Regularization.ZERO_MAX_LOG).applyAsDouble(model))
+          .sum();
+      if (Double.isFinite(stab)) {
+        double misfit = parametricFunctionals.stream()
+            .mapToDouble(f -> f.misfit().applyAsDouble(model)).reduce(StrictMath::hypot).orElseThrow();
+        if (Double.isFinite(misfit)) {
+          var parametricFunctionals = this.parametricFunctionals.stream().toList();
+          for (int i = 1; i < parametricFunctionals.size(); i++) {
+            double v2 = parametricFunctionals.get(i).misfitShared().applyAsDouble(model);
+            double v1 = parametricFunctionals.get(i - 1).misfitShared().applyAsDouble(model);
+            misfit = StrictMath.hypot(misfit, v2 - v1);
           }
+          double value = StrictMath.hypot(misfit, StrictMath.sqrt(alpha.value() * stab));
+          return new Fitness(value, misfit);
         }
-        return Fitness.MAX;
-      });
+      }
+      return Fitness.MAX;
     }
 
     @Override

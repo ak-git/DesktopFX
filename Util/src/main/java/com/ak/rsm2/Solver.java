@@ -25,6 +25,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.*;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.DoubleBinaryOperator;
@@ -143,30 +145,26 @@ public sealed interface Solver {
             double k1Max = Math.max(0, l3Ext.k1().value());
             double k2Min = Math.min(l3Ext.k2().value(), 0);
             double k2Max = Math.max(0, l3Ext.k2().value());
-            double[] init = {k1.value(), k2.value(), p.p1(), p.p2mp1(), dp.p1(), dp.p2mp1()};
+            double[] init = {k1.value(), k2.value(), p.p1(), p.p2mp1()};
             int pStep = Math.clamp(dpExt.p1() / 2 - 1L, 1, dpExt.p1() / 2);
             double[] steps = {
                 directedStep(init[0], k1Min, k1Max, 0.05),
                 directedStep(init[1], k2Min, k2Max, 0.05),
                 directedStep(init[2], 1, l3Ext.p().p1(), pStep),
                 directedStep(init[3], 1, l3Ext.p().p2mp1(), pStep),
-                directedStep(init[4], 0, dpExt.p1(), pStep),
-                directedStep(init[5], 0, dpExt.p2mp1(), pStep),
             };
             double[] opt = optimizeNelderMead(point -> {
               if (point[0] < k1Min || point[0] > k1Max ||
                   point[1] < k2Min || point[1] > k2Max ||
                   point[2] < 1 || point[2] > l3Ext.p().p1() ||
-                  point[3] < 1 || point[3] > l3Ext.p().p2mp1() ||
-                  point[4] < 0 || point[4] > dpExt.p1() ||
-                  point[5] < 0 || point[5] > dpExt.p2mp1()) {
+                  point[3] < 1 || point[3] > l3Ext.p().p2mp1()) {
                 return Double.POSITIVE_INFINITY;
               }
               return fitness.apply(new Model.Layer3DhModel.Relative(
-                  new Model.Layer3Model.Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(point[2], point[3])), new Model.P(point[4], point[5]))).value();
+                  new Model.Layer3Model.Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(point[2], point[3])), dp)).value();
             }, init, steps);
             yield new Model.Layer3DhModel.Relative(
-                new Model.Layer3Model.Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(opt[2], opt[3])), new Model.P(opt[4], opt[5]));
+                new Model.Layer3Model.Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(opt[2], opt[3])), dp);
           }
           default -> current.model;
         };
@@ -247,12 +245,11 @@ public sealed interface Solver {
       private final FitnessProvider fitnessProvider;
       private final Model origin;
       private final InvertibleCodec<Model, AnyGene<Number>> modelFactory;
-      private final Cache<FitnessProvider.Alpha, Solution> alphaCache = Caffeine.newBuilder().maximumSize(1 << 6).build();
 
       private GeneticSolver(FitnessProvider fitnessProvider, Model origin, int size) {
         this.fitnessProvider = Objects.requireNonNull(fitnessProvider);
-        this.origin = origin;
-        this.size = size;
+        this.origin = Objects.requireNonNull(origin);
+        this.size = Math.abs(size);
         eliteSize = Math.max(2, (int) Math.floor(size * 0.006 / 3.0));
         parentSize = Math.max(2, (int) (StrictMath.log(size) / StrictMath.log(2.0)) - 5);
         offspringSize = Math.max(4, (int) Math.floor(parentSize * 0.6) + 1);
@@ -350,55 +347,54 @@ public sealed interface Solver {
         };
       }
 
-      private Solution innerSolve(FitnessProvider.Alpha alpha) {
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-          Function<Model, FitnessProvider.Fitness> fitness = fitnessProvider.apply(alpha);
-          @Nullable EvolutionResult<AnyGene<Number>, Double> evolutionState = null;
-          NelderMeadRefiner refiner = new NelderMeadRefiner(origin, fitness);
-          Solution bestSolution = new Solution(alpha, FitnessProvider.Fitness.MAX, new Model.Empty());
-          final double maxMutation = 1.0 / Math.E;
-          final double minMutation = 0.1;
-          final double decayFactor = 0.85;
+      private Solution innerSolve(FitnessProvider.Alpha alpha, Cache<Model, FitnessProvider.Fitness> cache, Executor executor) {
+        Function<Model, FitnessProvider.Fitness> fitness = model -> cache.get(model, m -> fitnessProvider.apply(alpha, m));
+        @Nullable EvolutionResult<AnyGene<Number>, Double> evolutionState = null;
+        NelderMeadRefiner refiner = new NelderMeadRefiner(origin, fitness);
+        Solution bestSolution = new Solution(alpha, FitnessProvider.Fitness.MAX, new Model.Empty());
+        final double maxMutation = 1.0 / Math.E;
+        final double minMutation = 0.1;
+        final double decayFactor = 0.85;
 
-          for (int epoch = 0, totalEpochs = 1 << 3; epoch < totalEpochs; epoch++) {
-            double mutationRate = minMutation + (maxMutation - minMutation) * StrictMath.pow(decayFactor, epoch);
-            Engine<AnyGene<Number>, Double> engine = Engine.builder(model -> fitness.apply(model).value(), modelFactory)
-                .populationSize(size)
-                .optimize(Optimize.MINIMUM)
-                .executor(executor)
-                .survivorsSelector(new EliteSelector<>(eliteSize))
-                .selector(new TournamentSelector<>(parentSize))
-                .offspringSelector(new TournamentSelector<>(offspringSize))
-                .alterers(new Mutator<>(mutationRate), new UniformCrossover<>(0.6))
-                .build();
-            // 1. Популяция крутится естественным путем (Дарвинизм)
-            evolutionState = createEvolutionStream(engine, evolutionState).limit(1 << 3)
-                .reduce((_, second) -> second).orElseThrow();
-            LOGGER.atDebug()
-                .addKeyValue("Эпоха", "%02d/%02d".formatted(epoch + 1, totalEpochs))
-                .addKeyValue("Поколение", "%03d".formatted(evolutionState.generation()))
-                .addKeyValue("Мутация", "%04.1f %%".formatted(mutationRate * 100))
-                .addKeyValue("fitness", "%.4f".formatted(evolutionState.bestFitness()))
-                .log(modelFactory.decode(evolutionState.bestPhenotype().genotype())::toString);
-          }
-          // 2. Отбираем топ уникальных геометрий только для внешней проверки
-          List<Solution> topDistinctCandidates = selectTopDistinctCandidates(evolutionState, alpha, fitness);
-          LOGGER.atDebug()
+        for (int epoch = 0, totalEpochs = 1 << 3; epoch < totalEpochs; epoch++) {
+          double mutationRate = minMutation + (maxMutation - minMutation) * StrictMath.pow(decayFactor, epoch);
+          Engine<AnyGene<Number>, Double> engine = Engine.builder(model -> fitness.apply(model).value(), modelFactory)
+              .populationSize(size)
+              .optimize(Optimize.MINIMUM)
+              .executor(executor)
+              .survivorsSelector(new EliteSelector<>(eliteSize))
+              .selector(new TournamentSelector<>(parentSize))
+              .offspringSelector(new TournamentSelector<>(offspringSize))
+              .alterers(new Mutator<>(mutationRate), new UniformCrossover<>(0.6))
+              .build();
+          // 1. Популяция крутится естественным путем (Дарвинизм)
+          evolutionState = createEvolutionStream(engine, evolutionState).limit(1 << 3)
+              .reduce((_, second) -> second).orElseThrow();
+          LOGGER.atTrace()
+              .addKeyValue("Эпоха", "%02d/%02d".formatted(epoch + 1, totalEpochs))
               .addKeyValue("Поколение", "%03d".formatted(evolutionState.generation()))
-              .log(topDistinctCandidates.getFirst()::toString);
-          // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
-          bestSolution = refineCandidates(topDistinctCandidates, bestSolution, refiner);
-
-          if (bestSolution.model instanceof Model.Layer2Model.Relative layer2Model) {
-            Model.Layer2Model.RelativeWithErrors relativeWithErrors = calculateErrors(
-                layer2Model, fitnessProvider.dataErrorNormBase(),
-                (k, h) -> fitness.apply(new Model.Layer2Model.Relative(K.of(k), h)).misfit()
-            );
-            bestSolution = new Solution(bestSolution.alpha, bestSolution.fitness, relativeWithErrors);
-          }
-          LOGGER.atInfo().log(bestSolution::toString);
-          return new Solution(bestSolution.alpha, bestSolution.fitness, fitnessProvider.toAbsolute(bestSolution.model));
+              .addKeyValue("Мутация", "%04.1f %%".formatted(mutationRate * 100))
+              .addKeyValue("fitness", "%.4f".formatted(evolutionState.bestFitness()))
+              .log(modelFactory.decode(evolutionState.bestPhenotype().genotype())::toString);
         }
+        // 2. Отбираем топ уникальных геометрий только для внешней проверки
+        List<Solution> topDistinctCandidates = selectTopDistinctCandidates(evolutionState, alpha, fitness);
+        LOGGER.atDebug()
+            .addKeyValue("Поколение", "%03d".formatted(evolutionState.generation()))
+            .addKeyValue("Кэш", cache.stats()::toString)
+            .log(topDistinctCandidates.getFirst()::toString);
+        // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
+        bestSolution = refineCandidates(topDistinctCandidates, bestSolution, refiner);
+
+        if (bestSolution.model instanceof Model.Layer2Model.Relative layer2Model) {
+          Model.Layer2Model.RelativeWithErrors relativeWithErrors = calculateErrors(
+              layer2Model, fitnessProvider.dataErrorNormBase(),
+              (k, h) -> fitness.apply(new Model.Layer2Model.Relative(K.of(k), h)).misfit()
+          );
+          bestSolution = new Solution(bestSolution.alpha, bestSolution.fitness, relativeWithErrors);
+        }
+        LOGGER.atInfo().log(bestSolution::toString);
+        return new Solution(bestSolution.alpha, bestSolution.fitness, fitnessProvider.toAbsolute(bestSolution.model));
       }
 
       private static EvolutionStream<AnyGene<Number>, Double> createEvolutionStream(
@@ -425,9 +421,9 @@ public sealed interface Solver {
                 Collectors.collectingAndThen(
                     Collectors.toMap(s -> {
                           if (s.model instanceof Model.Layer3DhModel.Relative(
-                              Model.Layer3Model.Relative relative, Model.P dp
+                              _, Model.P dp
                           )) {
-                            return List.of(relative, dp);
+                            return dp;
                           }
                           else {
                             return s.model;
@@ -516,10 +512,12 @@ public sealed interface Solver {
       }
 
       private Solution solve(double alpha) {
-        return alphaCache.get(new FitnessProvider.Alpha(alpha),
-            a -> IntStream.range(0, 1 << 4).parallel().mapToObj(_ -> innerSolve(a))
-                .min(Comparator.comparingDouble(s -> s.fitness().value())).orElseThrow()
-        );
+        int attempts = 1 << 3;
+        Cache<Model, FitnessProvider.Fitness> fitnessCache = Caffeine.newBuilder().maximumSize((long) size * attempts).recordStats().build();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+          return IntStream.range(0, attempts).parallel().mapToObj(_ -> innerSolve(new FitnessProvider.Alpha(alpha), fitnessCache, executor))
+              .min(Comparator.comparingDouble(s -> s.fitness().value())).orElseThrow();
+        }
       }
 
       @Override
