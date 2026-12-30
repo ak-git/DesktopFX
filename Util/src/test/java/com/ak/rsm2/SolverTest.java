@@ -23,6 +23,7 @@ class SolverTest {
     @Disabled("""
         data Error Norm Base=0,0238 data Error Norm Shift=0,0006 target misfit=0,0244
         alpha = 0,0108; Fitness{0,0475; misfit = 0,0245}; Layer2{k₁₂ = 0,945; h = 4,515 mm}
+        Solution{alpha = 0,0106; Fitness{0,0471; misfit = 0,0242}; Layer2{ρ₁ = 0,706 ± 0,0034 Ω·m; ρ₂ = 25 ± 94,0 Ω·m; h = 4,5 ± 0,25 mm}}
         """)
     @ParameterizedTest
     @CsvSource(delimiter = ',', textBlock = """
@@ -279,7 +280,9 @@ class SolverTest {
             double hStep = Metrics.Length.MILLI.toSI(0.002);
             int p1 = BigDecimal.valueOf(Metrics.Length.MILLI.toSI(hDiff / 2.0) / hStep).setScale(0, RoundingMode.DOWN).intValue();
             return new Model.Layer3DhModel.Relative(
-                new Model.Layer3Model.Relative(K.PLUS_ONE, K.MINUS_ONE, hStep, new Model.P(Metrics.Length.MILLI.toSI(2.5) / hStep, Metrics.Length.MILLI.toSI(4.0) / hStep)),
+                new Model.Layer3Model.Relative(K.PLUS_ONE, K.MINUS_ONE, hStep,
+                    new Model.P(Metrics.Length.MILLI.toSI(2.5) / hStep, Metrics.Length.MILLI.toSI(4.0) / hStep)
+                ),
                 new Model.P(p1, Metrics.Length.MILLI.toSI(hDiff) / hStep - p1)
                 );
               }
@@ -332,7 +335,7 @@ class SolverTest {
                 ), new Model.P(0, dp2));
               }
           )
-          .build().solve(100.0, 1.0, 0.01);
+          .build().solve(0.0, 0.1, 1.0);
       Assertions.assertThat(solution).hasSize(3).doesNotContainNull().doesNotHaveDuplicates();
     }
   }

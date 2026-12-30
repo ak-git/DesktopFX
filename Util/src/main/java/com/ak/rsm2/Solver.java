@@ -27,6 +27,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.DoubleBinaryOperator;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -525,27 +526,33 @@ public sealed interface Solver {
 
       @Override
       public Solution solve() {
-        double dataErrorNormBase = fitnessProvider.dataErrorNormBase();
-        Solution solveZero = solve(0.0);
-        double dataErrorNormShift = solveZero.fitness().misfit();
-        double dataErrorNorm = dataErrorNormBase + dataErrorNormShift;
-        LOGGER.atInfo()
-            .addKeyValue("data Error Norm Base", () -> "%.4f".formatted(dataErrorNormBase))
-            .addKeyValue("data Error Norm Shift", () -> "%.4f".formatted(dataErrorNormShift))
-            .addKeyValue("target misfit", () -> "%.4f".formatted(dataErrorNorm))
-            .log("");
-
-        Collection<Solution> solutions = Stream.concat(
-                Stream.of(solveZero),
-                solve(Numbers.rangeLog(0.01, 1.0, 7).toArray()).stream()
-            )
-            .sorted(Comparator.comparingDouble(s -> s.fitness.value())).toList();
+        double[] dataErrorNormShift = {0.0};
+        double[] dataErrorNorm = {0.0};
+        AtomicReference<Solution> prev = new AtomicReference<>();
+        Collection<Solution> solutions = DoubleStream.concat(DoubleStream.of(0.0), Numbers.rangeLog(0.01, 10.0, 7))
+            .mapToObj(alpha -> {
+              Solution solution = solve(alpha);
+              if (Double.compare(alpha, 0.0) == 0) {
+                double dataErrorNormBase = fitnessProvider.dataErrorNormBase();
+                dataErrorNormShift[0] = solution.fitness().value();
+                dataErrorNorm[0] = dataErrorNormBase + dataErrorNormShift[0];
+                LOGGER.atInfo()
+                    .addKeyValue("data Error Norm Base", () -> "%.4f".formatted(dataErrorNormBase))
+                    .addKeyValue("data Error Norm Shift", () -> "%.4f".formatted(dataErrorNormShift[0]))
+                    .addKeyValue("target misfit", () -> "%.4f".formatted(dataErrorNorm[0]))
+                    .log("");
+                prev.set(solution);
+              }
+              return solution;
+            })
+            .filter(s -> prev.getAndSet(s).fitness().value() < s.fitness().value())
+            .toList();
 
         UnivariateInterpolator interpolator = new AkimaSplineInterpolator(true);
         double[] x = solutions.stream().mapToDouble(s -> s.fitness.misfit()).toArray();
         double[] y = solutions.stream().mapToDouble(s -> s.alpha.value()).toArray();
 
-        double alpha = interpolator.interpolate(x, y).value(dataErrorNorm);
+        double alpha = interpolator.interpolate(x, y).value(dataErrorNorm[0]);
         LOGGER.atInfo().log(() -> new FitnessProvider.Alpha(alpha).toString());
         return solve(alpha);
       }
