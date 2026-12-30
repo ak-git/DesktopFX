@@ -3,8 +3,6 @@ package com.ak.rsm2;
 import com.ak.util.Builder;
 import com.ak.util.Metrics;
 import com.ak.util.Numbers;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import io.jenetics.*;
 import io.jenetics.engine.*;
 import org.apache.commons.math4.legacy.analysis.MultivariateFunction;
@@ -347,8 +345,8 @@ public sealed interface Solver {
         };
       }
 
-      private Solution innerSolve(FitnessProvider.Alpha alpha, Cache<Model, FitnessProvider.Fitness> cache, Executor executor) {
-        Function<Model, FitnessProvider.Fitness> fitness = model -> cache.get(model, m -> fitnessProvider.apply(alpha, m));
+      private Solution innerSolve(FitnessProvider.Alpha alpha, Executor executor) {
+        Function<Model, FitnessProvider.Fitness> fitness = model -> fitnessProvider.apply(alpha, model);
         @Nullable EvolutionResult<AnyGene<Number>, Double> evolutionState = null;
         NelderMeadRefiner refiner = new NelderMeadRefiner(origin, fitness);
         Solution bestSolution = new Solution(alpha, FitnessProvider.Fitness.MAX, new Model.Empty());
@@ -381,7 +379,6 @@ public sealed interface Solver {
         List<Solution> topDistinctCandidates = selectTopDistinctCandidates(evolutionState, alpha, fitness);
         LOGGER.atDebug()
             .addKeyValue("Поколение", "%03d".formatted(evolutionState.generation()))
-            .addKeyValue("Кэш", cache.stats()::toString)
             .log(topDistinctCandidates.getFirst()::toString);
         // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
         bestSolution = refineCandidates(topDistinctCandidates, bestSolution, refiner);
@@ -393,8 +390,8 @@ public sealed interface Solver {
           );
           bestSolution = new Solution(bestSolution.alpha, bestSolution.fitness, relativeWithErrors);
         }
-        LOGGER.atInfo().log(bestSolution::toString);
-        return new Solution(bestSolution.alpha, bestSolution.fitness, fitnessProvider.toAbsolute(bestSolution.model));
+        LOGGER.atDebug().log(bestSolution::toString);
+        return bestSolution;
       }
 
       private static EvolutionStream<AnyGene<Number>, Double> createEvolutionStream(
@@ -513,10 +510,11 @@ public sealed interface Solver {
 
       private Solution solve(double alpha) {
         int attempts = 1 << 3;
-        Cache<Model, FitnessProvider.Fitness> fitnessCache = Caffeine.newBuilder().maximumSize((long) size * attempts).recordStats().build();
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-          return IntStream.range(0, attempts).parallel().mapToObj(_ -> innerSolve(new FitnessProvider.Alpha(alpha), fitnessCache, executor))
+          Solution solution = IntStream.range(0, attempts).parallel().mapToObj(_ -> innerSolve(new FitnessProvider.Alpha(alpha), executor))
               .min(Comparator.comparingDouble(s -> s.fitness().value())).orElseThrow();
+          LOGGER.atInfo().log(solution::toString);
+          return new Solution(solution.alpha, solution.fitness, fitnessProvider.toAbsolute(solution.model));
         }
       }
 
@@ -528,7 +526,8 @@ public sealed interface Solver {
       @Override
       public Solution solve() {
         double dataErrorNormBase = fitnessProvider.dataErrorNormBase();
-        double dataErrorNormShift = solve(0.0).fitness().misfit();
+        Solution solveZero = solve(0.0);
+        double dataErrorNormShift = solveZero.fitness().misfit();
         double dataErrorNorm = dataErrorNormBase + dataErrorNormShift;
         LOGGER.atInfo()
             .addKeyValue("data Error Norm Base", () -> "%.4f".formatted(dataErrorNormBase))
@@ -536,8 +535,10 @@ public sealed interface Solver {
             .addKeyValue("target misfit", () -> "%.4f".formatted(dataErrorNorm))
             .log("");
 
-        Collection<Solution> solutions = solve(
-            DoubleStream.concat(DoubleStream.of(0.0), Numbers.rangeLog(0.01, 1.0, 7)).toArray()).stream()
+        Collection<Solution> solutions = Stream.concat(
+                Stream.of(solveZero),
+                solve(Numbers.rangeLog(0.01, 1.0, 7).toArray()).stream()
+            )
             .sorted(Comparator.comparingDouble(s -> s.fitness.value())).toList();
 
         UnivariateInterpolator interpolator = new AkimaSplineInterpolator(true);
