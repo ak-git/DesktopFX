@@ -510,7 +510,7 @@ public sealed interface Solver {
       }
 
       private Solution solve(double alpha) {
-        int attempts = 1 << 3;
+        int attempts = 1 << 4;
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
           Solution solution = IntStream.range(0, attempts).parallel().mapToObj(_ -> innerSolve(new FitnessProvider.Alpha(alpha), executor))
               .min(Comparator.comparingDouble(s -> s.fitness().value())).orElseThrow();
@@ -545,7 +545,10 @@ public sealed interface Solver {
               }
               return solution;
             })
-            .filter(s -> prev.getAndSet(s).fitness().value() < s.fitness().value())
+            .filter(s -> {
+              FitnessProvider.Fitness old = prev.getAndSet(s).fitness();
+              return old.misfit() < s.fitness().misfit() && old.value() < s.fitness().value();
+            })
             .toList();
 
         UnivariateInterpolator interpolator = new AkimaSplineInterpolator(true);
