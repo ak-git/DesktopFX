@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.function.BiFunction;
 import java.util.stream.DoubleStream;
 
-sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model, FitnessProvider.Fitness>, ModelConverter {
+sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model, FitnessProvider.Inequality>, ModelConverter {
   double dataErrorNormBase();
 
   @Override
@@ -19,7 +19,7 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
   record Alpha(double value) {
     public Alpha {
       if (value < 0.0) {
-        throw new IllegalArgumentException("value %f < 0".formatted(value));
+        throw new IllegalArgumentException("fitness %f < 0".formatted(value));
       }
     }
 
@@ -29,12 +29,13 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
     }
   }
 
-  record Fitness(double value, double misfit) {
-    public static final Fitness MAX = new Fitness(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
+  record Inequality(double fitness, double misfit) {
+    public static final Inequality MAX = new Inequality(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
+    public static final Inequality MIN = new Inequality(0.0, 0.0);
 
-    public Fitness {
-      if (value < 0) {
-        throw new IllegalArgumentException("value %f < 0".formatted(value));
+    public Inequality {
+      if (fitness < 0) {
+        throw new IllegalArgumentException("fitness %f < 0".formatted(fitness));
       }
       if (misfit < 0) {
         throw new IllegalArgumentException("misfit %f < 0".formatted(misfit));
@@ -43,14 +44,14 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
 
     @Override
     public String toString() {
-      return "Fitness{%.4f; misfit = %.4f}".formatted(value, misfit);
+      return "Inequality{%.4f; misfit = %.4f}".formatted(fitness, misfit);
     }
   }
 
   record FitnessProviderRecord(Collection<ParametricFunctional> parametricFunctionals,
                                double dataErrorNormBase) implements FitnessProvider {
     private static final Logger LOGGER = LoggerFactory.getLogger(FitnessProviderRecord.class);
-    private static final Cache<Model, Fitness> FITNESS_CACHE = Caffeine.newBuilder().maximumSize(1 << 20).recordStats().build();
+    private static final Cache<Model, Inequality> FITNESS_CACHE = Caffeine.newBuilder().maximumSize(1 << 20).recordStats().build();
 
     public FitnessProviderRecord(Collection<ParametricFunctional> parametricFunctionals, double dataErrorNormBase) {
       if (dataErrorNormBase < 0) {
@@ -70,8 +71,8 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
     }
 
     @Override
-    public Fitness apply(Alpha alpha, Model model) {
-      Fitness cached = FITNESS_CACHE.get(model, m -> {
+    public Inequality apply(Alpha alpha, Model model) {
+      Inequality cached = FITNESS_CACHE.get(model, m -> {
         double stab = parametricFunctionals.stream()
             .mapToDouble(f -> f.regularization(ParametricFunctional.Regularization.ZERO_MAX_LOG).applyAsDouble(m))
             .sum();
@@ -85,18 +86,18 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
               double v1 = parametricFunctionals.get(i - 1).misfitShared().applyAsDouble(m);
               misfit = StrictMath.hypot(misfit, v2 - v1);
             }
-            return new Fitness(stab, misfit);
+            return new Inequality(stab, misfit);
           }
         }
-        return Fitness.MAX;
+        return Inequality.MAX;
       });
-      if (Fitness.MAX.equals(cached)) {
+      if (Inequality.MAX.equals(cached)) {
         FITNESS_CACHE.invalidate(model);
-        return Fitness.MAX;
+        return Inequality.MAX;
       }
       else {
-        double fitness = StrictMath.hypot(cached.misfit, StrictMath.sqrt(alpha.value * cached.value));
-        return new Fitness(fitness, cached.misfit);
+        double fitness = StrictMath.hypot(cached.misfit, StrictMath.sqrt(alpha.value * cached.fitness));
+        return new Inequality(fitness, cached.misfit);
       }
     }
 
