@@ -5,7 +5,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -50,9 +49,9 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
   }
 
   final class CachedFitnessProvider implements FitnessProvider {
-    private record FitnessProviderRecord(Collection<ParametricFunctional> parametricFunctionals,
+    private record FitnessProviderRecord(List<ParametricFunctional> parametricFunctionals,
                                          double dataErrorNormBase) implements FitnessProvider {
-      private FitnessProviderRecord(Collection<ParametricFunctional> parametricFunctionals, double dataErrorNormBase) {
+      private FitnessProviderRecord(List<ParametricFunctional> parametricFunctionals, double dataErrorNormBase) {
         if (dataErrorNormBase < 0) {
           throw new IllegalArgumentException("%f".formatted(dataErrorNormBase));
         }
@@ -60,7 +59,7 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
         this.dataErrorNormBase = dataErrorNormBase;
       }
 
-      private FitnessProviderRecord(Collection<ParametricFunctional> parametricFunctionals) {
+      private FitnessProviderRecord(List<ParametricFunctional> parametricFunctionals) {
         this(parametricFunctionals,
             DoubleStream.concat(
                 parametricFunctionals.stream().mapToDouble(ParametricFunctional::dataErrorNorm),
@@ -71,23 +70,29 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
 
       @Override
       public Inequality apply(Alpha alpha, Model model) {
-        double stab = parametricFunctionals.stream()
-            .mapToDouble(f -> f.regularization(ParametricFunctional.Regularization.ZERO_MAX_LOG).applyAsDouble(model))
-            .sum();
-        if (Double.isFinite(stab)) {
-          double misfit = parametricFunctionals.stream()
-              .mapToDouble(f -> f.misfit().applyAsDouble(model)).reduce(StrictMath::hypot).orElseThrow();
-          if (Double.isFinite(misfit)) {
-            var parametricFunctionals = this.parametricFunctionals.stream().toList();
-            for (int i = 1; i < parametricFunctionals.size(); i++) {
-              double v2 = parametricFunctionals.get(i).misfitShared().applyAsDouble(model);
-              double v1 = parametricFunctionals.get(i - 1).misfitShared().applyAsDouble(model);
-              misfit = StrictMath.hypot(misfit, v2 - v1);
+        double stab = 0.0;
+        double misfit = 0.0;
+        for (int i = 0; i < parametricFunctionals.size(); i++) {
+          ParametricFunctional f = parametricFunctionals.get(i);
+          stab += f.regularization(ParametricFunctional.Regularization.ZERO_MAX_LOG).applyAsDouble(model);
+          if (Double.isFinite(stab)) {
+            misfit = StrictMath.hypot(misfit, f.misfit().applyAsDouble(model));
+            if (Double.isFinite(misfit)) {
+              if (i > 0) {
+                double v2 = parametricFunctionals.get(i).misfitShared().applyAsDouble(model);
+                double v1 = parametricFunctionals.get(i - 1).misfitShared().applyAsDouble(model);
+                misfit = StrictMath.hypot(misfit, v2 - v1);
+              }
             }
-            return new Inequality(stab, misfit);
+            else {
+              return Inequality.MAX;
+            }
+          }
+          else {
+            return Inequality.MAX;
           }
         }
-        return Inequality.MAX;
+        return new Inequality(stab, misfit);
       }
 
       @Override
@@ -101,7 +106,7 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
     private final Cache<Model, Inequality> fitnessCache = Caffeine.newBuilder().maximumSize(1 << 20).recordStats().build();
     private final FitnessProvider provider;
 
-    public CachedFitnessProvider(Collection<ParametricFunctional> parametricFunctionals) {
+    public CachedFitnessProvider(List<ParametricFunctional> parametricFunctionals) {
       provider = new FitnessProviderRecord(parametricFunctionals);
     }
 

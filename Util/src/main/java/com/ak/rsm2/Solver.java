@@ -562,7 +562,7 @@ public sealed interface Solver {
 
     private final double base;
     private final Metrics.Length units;
-    private final Collection<ParametricFunctional> parametricFunctionals = new ArrayList<>();
+    private final List<ParametricFunctional> parametricFunctionals = new ArrayList<>();
     private @Nullable Model origin;
 
     public SolverBuilder(double base, Metrics.Length units) {
