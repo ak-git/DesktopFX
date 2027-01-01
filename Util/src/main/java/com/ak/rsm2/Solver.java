@@ -5,6 +5,7 @@ import com.ak.util.Metrics;
 import com.ak.util.Numbers;
 import io.jenetics.*;
 import io.jenetics.engine.*;
+import io.jenetics.util.ISeq;
 import org.apache.commons.math4.legacy.analysis.MultivariateFunction;
 import org.apache.commons.math4.legacy.analysis.interpolation.AkimaSplineInterpolator;
 import org.apache.commons.math4.legacy.analysis.interpolation.UnivariateInterpolator;
@@ -29,6 +30,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.DoubleBinaryOperator;
+import java.util.function.DoubleFunction;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -249,9 +251,9 @@ public sealed interface Solver {
         this.fitnessProvider = Objects.requireNonNull(fitnessProvider);
         this.origin = Objects.requireNonNull(origin);
         this.size = Math.abs(size);
-        eliteSize = Math.max(2, (int) Math.floor(size * 0.006 / 3.0));
+        eliteSize = Math.max(3, (int) Math.floor(size * 0.006));
         parentSize = Math.max(2, (int) (StrictMath.log(size) / StrictMath.log(2.0)) - 5);
-        offspringSize = Math.max(4, (int) Math.floor(parentSize * 0.6) + 1);
+        offspringSize = Math.max(2, (int) Math.floor(parentSize * 0.6) + 1);
         modelFactory = switch (origin) {
           case Model.Layer2Model.Relative(K kExtremal, double hExtremal) -> InvertibleCodec.of(
               () -> Genotype.of(
@@ -395,13 +397,26 @@ public sealed interface Solver {
         return bestSolution;
       }
 
-      private static EvolutionStream<AnyGene<Number>, Double> createEvolutionStream(
+      private EvolutionStream<AnyGene<Number>, Double> createEvolutionStream(
           EvolutionStreamable<AnyGene<Number>, Double> engine,
           @Nullable EvolutionResult<AnyGene<Number>, Double> evolutionState) {
-        if (evolutionState != null) {
+        if (evolutionState == null) {
+          return engine.stream(fitnessProvider.cache().stream().map(modelFactory::encode).limit(size).collect(ISeq.toISeq()));
+        }
+        else {
           return engine.stream(evolutionState.population(), evolutionState.generation());
         }
-        return engine.stream();
+      }
+
+      private static Object geometricKey(Model m) {
+        if (m instanceof Model.Layer3DhModel.Relative(
+            _, Model.P dp
+        )) {
+          return dp;
+        }
+        else {
+          return m;
+        }
       }
 
       private List<Solution> selectTopDistinctCandidates(EvolutionResult<AnyGene<Number>, Double> evolutionState,
@@ -417,16 +432,7 @@ public sealed interface Solver {
             .sorted(Comparator.comparing(s -> s.inequality.fitness()))
             .collect(
                 Collectors.collectingAndThen(
-                    Collectors.toMap(s -> {
-                          if (s.model instanceof Model.Layer3DhModel.Relative(
-                              _, Model.P dp
-                          )) {
-                            return dp;
-                          }
-                          else {
-                            return s.model;
-                          }
-                        }, Function.identity(),
+                    Collectors.toMap(s -> geometricKey(s.model), Function.identity(),
                         (s1, s2) -> s1.inequality.fitness() < s2.inequality.fitness() ? s1 : s2,
                         LinkedHashMap::new
                     ),
@@ -510,9 +516,10 @@ public sealed interface Solver {
       }
 
       private Solution solve(double alpha) {
-        int attempts = 1 << 4;
+        int attempts = Math.clamp(Runtime.getRuntime().availableProcessors() - 1L, 1, 1 << 4);
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-          Solution solution = IntStream.range(0, attempts).parallel().mapToObj(_ -> innerSolve(new FitnessProvider.Alpha(alpha), executor))
+          Solution solution = IntStream.range(0, attempts).parallel()
+              .mapToObj(_ -> innerSolve(new FitnessProvider.Alpha(alpha), executor))
               .min(Comparator.comparingDouble(s -> s.inequality().fitness())).orElseThrow();
           LOGGER.atInfo().log(solution::toString);
           return new Solution(solution.alpha, solution.inequality, fitnessProvider.toAbsolute(solution.model));
@@ -526,36 +533,53 @@ public sealed interface Solver {
 
       @Override
       public Solution solve() {
-        double[] dataErrorNormShift = {0.0};
-        double[] dataErrorNorm = {0.0};
-        AtomicReference<FitnessProvider.Inequality> prev = new AtomicReference<>(FitnessProvider.Inequality.MIN);
-        Collection<Solution> solutions = DoubleStream.concat(DoubleStream.of(0.0), Numbers.rangeLog(0.01, 10.0, 7))
-            .mapToObj(alpha -> {
-              Solution solution = solve(alpha);
-              if (Double.compare(alpha, 0.0) == 0) {
-                double dataErrorNormBase = fitnessProvider.dataErrorNormBase();
-                dataErrorNormShift[0] = solution.inequality().misfit();
-                dataErrorNorm[0] = dataErrorNormBase + dataErrorNormShift[0];
-                LOGGER.atInfo()
-                    .addKeyValue("data Error Norm Base", () -> "%.4f".formatted(dataErrorNormBase))
-                    .addKeyValue("data Error Norm Shift", () -> "%.4f".formatted(dataErrorNormShift[0]))
-                    .addKeyValue("target misfit", () -> "%.4f".formatted(dataErrorNorm[0]))
-                    .log("");
-              }
-              return solution;
-            })
-            .filter(s -> {
-              FitnessProvider.Inequality old = prev.getAndSet(s.inequality);
-              return old.misfit() < s.inequality().misfit() && old.fitness() < s.inequality().fitness();
-            })
-            .toList();
+        Collection<Solution> solutions = new ArrayList<>();
+        DoubleFunction<Solution> findByAlpha = alpha -> solutions.stream()
+            .filter(s -> Double.compare(s.alpha.value(), alpha) == 0.0)
+            .findAny()
+            .orElseGet(() -> {
+              Solution s = solve(alpha);
+              solutions.add(s);
+              return s;
+            });
+        double dataErrorNormBase = fitnessProvider.dataErrorNormBase();
+        double dataErrorNormShift = findByAlpha.apply(0.0).inequality().misfit();
+        double dataErrorNorm = dataErrorNormBase + dataErrorNormShift;
+        LOGGER.atInfo()
+            .addKeyValue("data Error Norm Base", () -> "%.4f".formatted(dataErrorNormBase))
+            .addKeyValue("data Error Norm Shift", () -> "%.4f".formatted(dataErrorNormShift))
+            .addKeyValue("target misfit", () -> "%.4f".formatted(dataErrorNorm))
+            .log("");
 
-        UnivariateInterpolator interpolator = new AkimaSplineInterpolator(true);
-        double[] x = solutions.stream().mapToDouble(s -> s.inequality.misfit()).toArray();
-        double[] y = solutions.stream().mapToDouble(s -> s.alpha.value()).toArray();
-
-        double alpha = interpolator.interpolate(x, y).value(dataErrorNorm[0]);
-        LOGGER.atInfo().log(() -> new FitnessProvider.Alpha(alpha).toString());
+        double alpha;
+        try {
+          alpha = new SimplexOptimizer(new SimpleValueChecker(0.001, 0.000_1))
+              .optimize(
+                  new MaxEval(10),
+                  new ObjectiveFunction(point -> Math.abs(findByAlpha.apply(Math.abs(point[0])).inequality.misfit() - dataErrorNorm)),
+                  GoalType.MINIMIZE,
+                  Simplex.alongAxes(new double[] {0.1}),
+                  new NelderMeadTransform(),
+                  new InitialGuess(new double[] {0.0})
+              )
+              .getPoint()[0];
+        }
+        catch (TooManyEvaluationsException e) {
+          LOGGER.atDebug().log(e::getMessage);
+          AtomicReference<FitnessProvider.Inequality> prev = new AtomicReference<>(FitnessProvider.Inequality.MIN);
+          Collection<Solution> ordered = solutions.stream()
+              .sorted(Comparator.comparingDouble(s -> s.alpha.value()))
+              .filter(s -> {
+                FitnessProvider.Inequality old = prev.getAndSet(s.inequality);
+                return old.misfit() < s.inequality().misfit() && old.fitness() < s.inequality().fitness();
+              })
+              .toList();
+          UnivariateInterpolator interpolator = new AkimaSplineInterpolator(true);
+          double[] x = ordered.stream().mapToDouble(s -> s.inequality.misfit()).toArray();
+          double[] y = ordered.stream().mapToDouble(s -> s.alpha.value()).toArray();
+          alpha = interpolator.interpolate(x, y).value(dataErrorNorm);
+        }
+        LOGGER.atInfo().log(new FitnessProvider.Alpha(alpha)::toString);
         return solve(alpha);
       }
     }
@@ -629,7 +653,7 @@ public sealed interface Solver {
     @Override
     public Solver build() {
       return new GeneticSolver(
-          new FitnessProvider.CachedFitnessProvider(parametricFunctionals), Objects.requireNonNull(origin), 1 << 9
+          new FitnessProvider.CachedFitnessProvider(parametricFunctionals), Objects.requireNonNull(origin), 1 << 10
       );
     }
   }

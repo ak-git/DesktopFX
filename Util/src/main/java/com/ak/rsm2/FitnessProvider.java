@@ -2,12 +2,16 @@ package com.ak.rsm2;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.stats.CacheStats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 import java.util.stream.DoubleStream;
 
 sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model, FitnessProvider.Inequality>, ModelConverter {
@@ -15,6 +19,10 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
 
   @Override
   Model toAbsolute(Model model);
+
+  default Collection<Model> cache() {
+    return List.of();
+  }
 
   record Alpha(double value) {
     public Alpha {
@@ -103,10 +111,15 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
     }
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CachedFitnessProvider.class);
-    private final Cache<Model, Inequality> fitnessCache = Caffeine.newBuilder().maximumSize(1 << 20).recordStats().build();
+    private final Cache<Model, Inequality> inequalityCache;
     private final FitnessProvider provider;
 
     public CachedFitnessProvider(List<ParametricFunctional> parametricFunctionals) {
+      var caffeine = Caffeine.newBuilder().maximumSize(1 << 20);
+      if (LOGGER.isDebugEnabled()) {
+        caffeine.recordStats();
+      }
+      inequalityCache = caffeine.build();
       provider = new FitnessProviderRecord(parametricFunctionals);
     }
 
@@ -117,9 +130,9 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
 
     @Override
     public Inequality apply(Alpha alpha, Model model) {
-      Inequality cached = fitnessCache.get(model, m -> provider.apply(alpha, m));
+      Inequality cached = inequalityCache.get(model, m -> provider.apply(alpha, m));
       if (Inequality.MAX.equals(cached)) {
-        fitnessCache.invalidate(model);
+        inequalityCache.invalidate(model);
         return Inequality.MAX;
       }
       else {
@@ -130,8 +143,30 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
 
     @Override
     public Model toAbsolute(Model model) {
-      LOGGER.atDebug().log(fitnessCache.stats()::toString);
+      CacheStats stats = inequalityCache.stats();
+      if (stats.hitCount() > 0) {
+        LOGGER.atDebug()
+            .addKeyValue("hitRate", () -> {
+              int hitRate = Math.toIntExact(stats.hitCount() * 100 / (stats.hitCount() + stats.missCount()));
+              return "%d %%".formatted(hitRate);
+            })
+            .log(stats::toString);
+      }
       return provider.toAbsolute(model);
+    }
+
+    @Override
+    public Collection<Model> cache() {
+      return inequalityCache.asMap().keySet().stream()
+          .collect(
+              Collectors.collectingAndThen(
+                  Collectors.toList(),
+                  l -> {
+                    Collections.shuffle(l);
+                    return l;
+                  }
+              )
+          );
     }
   }
 }
