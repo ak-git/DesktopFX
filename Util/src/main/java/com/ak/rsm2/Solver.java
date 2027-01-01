@@ -629,7 +629,7 @@ public sealed interface Solver {
     @Override
     public Solver build() {
       return new GeneticSolver(
-          new FitnessProvider.FitnessProviderRecord(parametricFunctionals), Objects.requireNonNull(origin), 1 << 9
+          new FitnessProvider.CachedFitnessProvider(parametricFunctionals), Objects.requireNonNull(origin), 1 << 9
       );
     }
   }

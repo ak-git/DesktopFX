@@ -51,7 +51,7 @@ class FitnessProviderTest {
           .measurements(m -> m.ohms(rBefore2).thenOhms(rAfter2).hDiff(hDiff, Metrics.Length.MILLI))
           .build();
 
-      FitnessProvider.FitnessProviderRecord fitnessProvider = new FitnessProvider.FitnessProviderRecord(List.of(parametricFunctional1, parametricFunctional2));
+      FitnessProvider fitnessProvider = new FitnessProvider.CachedFitnessProvider(List.of(parametricFunctional1, parametricFunctional2));
       double expected = DoubleStream.of(expected1, expected2).reduce(StrictMath::hypot).orElseThrow();
       assertThat(fitnessProvider.dataErrorNormBase()).isCloseTo(expected, byLessThan(0.001));
     }
@@ -107,7 +107,7 @@ class FitnessProviderTest {
           .measurements(m -> m.ohms(rBefore2).thenOhms(rAfter2).hDiffMax(hDiff, Metrics.Length.MILLI))
           .build();
 
-      FitnessProvider.FitnessProviderRecord fitnessProvider = new FitnessProvider.FitnessProviderRecord(List.of(parametricFunctional1, parametricFunctional2));
+      FitnessProvider fitnessProvider = new FitnessProvider.CachedFitnessProvider(List.of(parametricFunctional1, parametricFunctional2));
       double expected = DoubleStream.of(expected1, expected2, expectedShared).reduce(StrictMath::hypot).orElseThrow();
       assertThat(fitnessProvider.dataErrorNormBase()).isCloseTo(expected, byLessThan(0.001));
     }
