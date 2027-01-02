@@ -2,7 +2,6 @@ package com.ak.rsm2;
 
 import com.ak.util.Builder;
 import com.ak.util.Metrics;
-import com.ak.util.Numbers;
 import io.jenetics.*;
 import io.jenetics.engine.*;
 import io.jenetics.util.ISeq;
@@ -162,7 +161,10 @@ public sealed interface Solver {
                 return Double.POSITIVE_INFINITY;
               }
               return fitness.apply(new Model.Layer3DhModel.Relative(
-                  new Model.Layer3Model.Relative(K.of(point[0]), K.of(point[1]), hStep, new Model.P(point[2], point[3])), dp)).fitness();
+                      new Model.Layer3Model.Relative(K.of(point[0]), K.of(point[1]),
+                          hStep, new Model.P(point[2], point[3])), dp)
+                  )
+                  .fitness();
             }, init, steps);
             yield new Model.Layer3DhModel.Relative(
                 new Model.Layer3Model.Relative(K.of(opt[0]), K.of(opt[1]), hStep, new Model.P(opt[2], opt[3])), dp);
@@ -262,7 +264,7 @@ public sealed interface Solver {
               ),
               chromosomes -> new Model.Layer2Model.Relative(
                   K.of(chromosomes.get(0).gene().allele().doubleValue()),
-                  Numbers.round(chromosomes.get(1).gene().allele().doubleValue(), 6)
+                  chromosomes.get(1).gene().allele().doubleValue()
               ),
               model -> {
                 if (model instanceof Model.Layer2Model.Relative(K k, double h)) {
@@ -282,9 +284,9 @@ public sealed interface Solver {
                       AnyChromosome.of(() -> ThreadLocalRandom.current().nextDouble(Math.min(dhExtremal, 0), Math.max(0, dhExtremal)))
                   ),
                   chromosomes -> new Model.Layer2DhModel.Relative(
-                      K.of(Numbers.round(chromosomes.get(0).gene().allele().doubleValue(), 3)),
-                      Numbers.round(chromosomes.get(1).gene().allele().doubleValue(), 6),
-                      Numbers.round(chromosomes.get(2).gene().allele().doubleValue(), 6)
+                      K.of(chromosomes.get(0).gene().allele().doubleValue()),
+                      chromosomes.get(1).gene().allele().doubleValue(),
+                      chromosomes.get(2).gene().allele().doubleValue()
                   ),
                   model -> {
                     if (model instanceof Model.Layer2DhModel.Relative(
@@ -320,8 +322,8 @@ public sealed interface Solver {
                   },
                   chromosomes -> {
                     Model.Layer3Model.Relative layer3Relative = new Model.Layer3Model.Relative(
-                        K.of(Numbers.round(chromosomes.get(0).gene().allele().doubleValue(), 3)),
-                        K.of(Numbers.round(chromosomes.get(1).gene().allele().doubleValue(), 3)),
+                        K.of(chromosomes.get(0).gene().allele().doubleValue()),
+                        K.of(chromosomes.get(1).gene().allele().doubleValue()),
                         layer3Extremal.hStep(),
                         new Model.P(chromosomes.get(2).gene().allele().intValue(), chromosomes.get(3).gene().allele().intValue())
                     );
@@ -349,14 +351,14 @@ public sealed interface Solver {
       }
 
       private Solution innerSolve(FitnessProvider.Alpha alpha, Executor executor) {
-        Function<Model, FitnessProvider.Inequality> fitness = model -> fitnessProvider.apply(alpha, model);
         @Nullable EvolutionResult<AnyGene<Number>, Double> evolutionState = null;
-        NelderMeadRefiner refiner = new NelderMeadRefiner(origin, fitness);
+        NelderMeadRefiner refiner = new NelderMeadRefiner(origin, model -> fitnessProvider.apply(model).apply(alpha));
         Solution bestSolution = new Solution(alpha, FitnessProvider.Inequality.MAX, new Model.Empty());
         final double maxMutation = 1.0 / Math.E;
         final double minMutation = 0.1;
         final double decayFactor = 0.85;
-
+        Set<Solution> topDistinctCandidates = new HashSet<>();
+        Function<Model, FitnessProvider.Inequality> fitness = model -> fitnessProvider.applyCached(model).apply(alpha);
         for (int epoch = 0, totalEpochs = 1 << 3; epoch < totalEpochs; epoch++) {
           double mutationRate = minMutation + (maxMutation - minMutation) * StrictMath.pow(decayFactor, epoch);
           Engine<AnyGene<Number>, Double> engine = Engine.builder(model -> fitness.apply(model).fitness(), modelFactory)
@@ -371,18 +373,16 @@ public sealed interface Solver {
           // 1. Популяция крутится естественным путем (Дарвинизм)
           evolutionState = createEvolutionStream(engine, evolutionState).limit(1 << 3)
               .reduce((_, second) -> second).orElseThrow();
+          // 2. Отбираем топ уникальных геометрий только для внешней проверки
+          topDistinctCandidates.addAll(selectTopDistinctCandidates(evolutionState, alpha, fitness));
           LOGGER.atTrace()
               .addKeyValue("Эпоха", "%02d/%02d".formatted(epoch + 1, totalEpochs))
               .addKeyValue("Поколение", "%03d".formatted(evolutionState.generation()))
               .addKeyValue("Мутация", "%04.1f %%".formatted(mutationRate * 100))
+              .addKeyValue("topCandidates", topDistinctCandidates::size)
               .addKeyValue("fitness", "%.4f".formatted(evolutionState.bestFitness()))
               .log(modelFactory.decode(evolutionState.bestPhenotype().genotype())::toString);
         }
-        // 2. Отбираем топ уникальных геометрий только для внешней проверки
-        List<Solution> topDistinctCandidates = selectTopDistinctCandidates(evolutionState, alpha, fitness);
-        LOGGER.atDebug()
-            .addKeyValue("Поколение", "%03d".formatted(evolutionState.generation()))
-            .log(topDistinctCandidates.getFirst()::toString);
         // 3. Нелдер-Мид ищет лучший оптимум ТОЛЬКО для внешнего трекинга bestSolution
         bestSolution = refineCandidates(topDistinctCandidates, bestSolution, refiner);
 
@@ -419,16 +419,15 @@ public sealed interface Solver {
         }
       }
 
-      private List<Solution> selectTopDistinctCandidates(EvolutionResult<AnyGene<Number>, Double> evolutionState,
-                                                         FitnessProvider.Alpha alpha,
-                                                         Function<Model, FitnessProvider.Inequality> fitness) {
-        List<Solution> topDistinctCandidates = evolutionState.population().stream()
+      private Collection<Solution> selectTopDistinctCandidates(EvolutionResult<AnyGene<Number>, Double> evolutionState,
+                                                               FitnessProvider.Alpha alpha,
+                                                               Function<Model, FitnessProvider.Inequality> fitness) {
+        return evolutionState.population().stream()
             .map(p -> {
               Model m = modelFactory.decode(p.genotype());
               return new Solution(alpha, fitness.apply(m), m);
             })
             .filter(s -> Double.isFinite(s.inequality.fitness()))
-            .distinct()
             .sorted(Comparator.comparing(s -> s.inequality.fitness()))
             .collect(
                 Collectors.collectingAndThen(
@@ -439,17 +438,17 @@ public sealed interface Solver {
                     m -> m.values().stream().limit(1 << 3).toList()
                 )
             );
-        LOGGER.atDebug().addKeyValue("topCandidates", topDistinctCandidates::size).log(topDistinctCandidates::toString);
-        return topDistinctCandidates;
       }
 
-      private static Solution refineCandidates(Iterable<Solution> candidates, Solution currentBest, NelderMeadRefiner refiner) {
+      private static Solution refineCandidates(Collection<Solution> candidates, Solution currentBest, NelderMeadRefiner refiner) {
         Solution bestSolution = currentBest;
+        int i = 0;
         for (Solution candidate : candidates) {
+          i++;
           Solution refined = refiner.apply(candidate);
           if (refined.inequality.fitness() < bestSolution.inequality.fitness()) {
             bestSolution = refined;
-            LOGGER.atDebug().log(bestSolution::toString);
+            LOGGER.atDebug().addKeyValue("attempt", i).addKeyValue("of", candidates::size).log(bestSolution::toString);
           }
         }
         return bestSolution;

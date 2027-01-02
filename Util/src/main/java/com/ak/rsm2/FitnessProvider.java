@@ -10,11 +10,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.DoubleStream;
 
-sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model, FitnessProvider.Inequality>, ModelConverter {
+sealed interface FitnessProvider extends Function<Model, FitnessProvider.Residual>, ModelConverter {
   double dataErrorNormBase();
 
   @Override
@@ -23,6 +23,8 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
   default Collection<Model> cache() {
     return List.of();
   }
+
+  Residual applyCached(Model model);
 
   record Alpha(double value) {
     public Alpha {
@@ -37,6 +39,30 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
     }
   }
 
+  record Residual(double misfit, double stabilizing) implements Function<Alpha, Inequality> {
+    public static final Residual MAX = new Residual(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
+
+    public Residual {
+      if (misfit < 0) {
+        throw new IllegalArgumentException("misfit %f < 0".formatted(misfit));
+      }
+      if (stabilizing < 0) {
+        throw new IllegalArgumentException("stabilizing %f < 0".formatted(stabilizing));
+      }
+    }
+
+    @Override
+    public String toString() {
+      return "Residual{misfit = %.4f; stab = %.4f}".formatted(misfit, stabilizing);
+    }
+
+    @Override
+    public Inequality apply(Alpha alpha) {
+      double fitness = StrictMath.hypot(misfit, StrictMath.sqrt(alpha.value * stabilizing));
+      return new Inequality(fitness, misfit);
+    }
+  }
+
   record Inequality(double fitness, double misfit) {
     public static final Inequality MAX = new Inequality(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
     public static final Inequality MIN = new Inequality(0.0, 0.0);
@@ -48,11 +74,14 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
       if (misfit < 0) {
         throw new IllegalArgumentException("misfit %f < 0".formatted(misfit));
       }
+      if (fitness < misfit) {
+        throw new IllegalArgumentException("fitness %f < misfit %f".formatted(fitness, misfit));
+      }
     }
 
     @Override
     public String toString() {
-      return "Inequality{%.4f; misfit = %.4f}".formatted(fitness, misfit);
+      return "Inequality{fitness = %.4f; misfit = %.4f}".formatted(fitness, misfit);
     }
   }
 
@@ -77,7 +106,7 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
       }
 
       @Override
-      public Inequality apply(Alpha alpha, Model model) {
+      public Residual apply(Model model) {
         double stab = 0.0;
         double misfit = 0.0;
         for (int i = 0; i < parametricFunctionals.size(); i++) {
@@ -93,14 +122,19 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
               }
             }
             else {
-              return Inequality.MAX;
+              return Residual.MAX;
             }
           }
           else {
-            return Inequality.MAX;
+            return Residual.MAX;
           }
         }
-        return new Inequality(stab, misfit);
+        return new Residual(misfit, stab);
+      }
+
+      @Override
+      public Residual applyCached(Model model) {
+        return apply(model);
       }
 
       @Override
@@ -111,7 +145,7 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
     }
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CachedFitnessProvider.class);
-    private final Cache<Model, Inequality> inequalityCache;
+    private final Cache<Model, Residual> residualCache;
     private final FitnessProvider provider;
 
     public CachedFitnessProvider(List<ParametricFunctional> parametricFunctionals) {
@@ -119,7 +153,7 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
       if (LOGGER.isDebugEnabled()) {
         caffeine.recordStats();
       }
-      inequalityCache = caffeine.build();
+      residualCache = caffeine.build();
       provider = new FitnessProviderRecord(parametricFunctionals);
     }
 
@@ -129,21 +163,31 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
     }
 
     @Override
-    public Inequality apply(Alpha alpha, Model model) {
-      Inequality cached = inequalityCache.get(model, m -> provider.apply(alpha, m));
-      if (Inequality.MAX.equals(cached)) {
-        inequalityCache.invalidate(model);
-        return Inequality.MAX;
+    public Residual applyCached(Model model) {
+      Model rounded = model.round();
+      Residual cached = residualCache.get(rounded, provider::applyCached);
+      if (Residual.MAX.equals(cached)) {
+        residualCache.invalidate(rounded);
+        return Residual.MAX;
       }
-      else {
-        double fitness = StrictMath.hypot(cached.misfit, StrictMath.sqrt(alpha.value * cached.fitness));
-        return new Inequality(fitness, cached.misfit);
+      return cached;
+    }
+
+    @Override
+    public Residual apply(Model model) {
+      Residual precise = provider.apply(model);
+      if (!Residual.MAX.equals(precise)) {
+        Model rounded = model.round();
+        if (residualCache.getIfPresent(rounded) == null) {
+          residualCache.put(rounded, precise);
+        }
       }
+      return precise;
     }
 
     @Override
     public Model toAbsolute(Model model) {
-      CacheStats stats = inequalityCache.stats();
+      CacheStats stats = residualCache.stats();
       if (stats.hitCount() > 0) {
         LOGGER.atDebug()
             .addKeyValue("hitRate", () -> {
@@ -157,7 +201,7 @@ sealed interface FitnessProvider extends BiFunction<FitnessProvider.Alpha, Model
 
     @Override
     public Collection<Model> cache() {
-      return inequalityCache.asMap().keySet().stream()
+      return residualCache.asMap().keySet().stream()
           .collect(
               Collectors.collectingAndThen(
                   Collectors.toList(),

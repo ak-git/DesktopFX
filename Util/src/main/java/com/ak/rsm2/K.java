@@ -1,6 +1,8 @@
 package com.ak.rsm2;
 
-public sealed interface K {
+import com.ak.util.Numbers;
+
+public sealed interface K extends Roundable<K> {
   K PLUS_ONE = new KRecord(1.0);
   K ZERO = new KRecord(0.0);
   K MINUS_ONE = new KRecord(-1.0);
@@ -52,6 +54,11 @@ public sealed interface K {
     @Override
     public boolean isMinusOne() {
       return Double.compare(value, -1.0) == 0;
+    }
+
+    @Override
+    public K round() {
+      return new KRecord(Numbers.round(value, 3));
     }
   }
 }

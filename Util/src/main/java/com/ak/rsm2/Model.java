@@ -8,10 +8,15 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-public sealed interface Model extends Mergeable<Model> {
+public sealed interface Model extends Mergeable<Model>, Roundable<Model> {
   @Override
   default Model merge(Model model) {
     throw new UnsupportedOperationException(model.toString());
+  }
+
+  @Override
+  default Model round() {
+    return this;
   }
 
   record Empty() implements Model {
@@ -26,6 +31,11 @@ public sealed interface Model extends Mergeable<Model> {
         if (h < 0) {
           throw new IllegalArgumentException("h = %f must be non-negative".formatted(h));
         }
+      }
+
+      @Override
+      public Model round() {
+        return new Relative(k.round(), Numbers.round(h, 6));
       }
 
       @Override
@@ -86,6 +96,11 @@ public sealed interface Model extends Mergeable<Model> {
       }
 
       @Override
+      public Model round() {
+        return new Relative((Layer2Model.Relative) relative.round(), Numbers.round(dh, 6));
+      }
+
+      @Override
       public String toString() {
         return Stream.of(relative, ModelVariable.Name.DH.of(dh))
             .map(Objects::toString).collect(Collectors.joining("; ", "{", "}"));
@@ -133,6 +148,11 @@ public sealed interface Model extends Mergeable<Model> {
       }
 
       @Override
+      public Model round() {
+        return new Relative(k1.round(), k2.round(), hStep, p);
+      }
+
+      @Override
       public String toString() {
         return Stream.of(ModelVariable.Name.K12.of(k1.value()), ModelVariable.Name.K23.of(k2.value()),
                 ModelVariable.Name.H1.of(hStep * p.p1), ModelVariable.Name.H2.of(hStep * p.pSum()))
@@ -176,6 +196,11 @@ public sealed interface Model extends Mergeable<Model> {
       public Relative {
         Objects.requireNonNull(relative);
         Objects.requireNonNull(dp);
+      }
+
+      @Override
+      public Model round() {
+        return new Relative((Layer3Model.Relative) relative.round(), dp);
       }
 
       @Override
